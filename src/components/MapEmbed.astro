@@ -1,0 +1,17 @@
+---
+// Карта Яндекса по адресу из company.json (без ключа API). Загружается лениво.
+import { company } from '../lib/data';
+interface Props { class?: string; height?: string }
+const { class: cls = '', height = 'h-80' } = Astro.props;
+const q = encodeURIComponent(company.address.mapQuery);
+const c = company.address.coords as [number, number] | null;
+const src = c ? `https://yandex.by/map-widget/v1/?ll=${c[1]},${c[0]}&pt=${c[1]},${c[0]},pm2orl&z=14` : `https://yandex.by/map-widget/v1/?text=${q}&z=13`;
+const route = c ? `https://yandex.by/maps/?rtext=~${c[0]},${c[1]}&rtt=auto` : `https://yandex.by/maps/?rtext=~${q}&rtt=auto`;
+---
+<div class:list={['overflow-hidden rounded-2xl border border-concrete-200 bg-concrete-100', cls]}>
+  <iframe src={src} title={`Карта проезда: ${company.address.short}`} loading="lazy" class:list={['w-full border-0', height]} allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4">
+    <p class="text-sm"><b>Производство и стенд с образцами:</b><br />{company.address.short}</p>
+    <a href={route} target="_blank" rel="noopener" class="btn-dark min-h-11 py-2 text-sm">Построить маршрут</a>
+  </div>
+</div>

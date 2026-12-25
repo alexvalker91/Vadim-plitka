@@ -1,0 +1,30 @@
+---
+import Icon from './Icon.astro';
+import Picture from './Picture.astro';
+import { company } from '../lib/data';
+---
+<section class="section" aria-labelledby="promo-title">
+  <div class="container-x">
+    <div class="relative overflow-hidden rounded-3xl bg-graphite text-white">
+      <Picture src="/images/site/yard.jpg" alt="" widths={[800, 1600]} class="absolute inset-0" imgClass="size-full object-cover opacity-30" width={1600} height={1000} />
+      <div class="absolute inset-0 bg-gradient-to-r from-graphite via-graphite/90 to-graphite/40"></div>
+      <div class="relative grid gap-8 p-6 sm:p-10 lg:grid-cols-[1.4fr_1fr] lg:p-14">
+        <div>
+          <span class="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-sm font-bold text-graphite"><Icon name="box" size={16} />Сезонное предложение</span>
+          <h2 id="promo-title" class="h2 mt-4">{company.promo.title} — бесплатное хранение партии на складе завода до начала укладки!</h2>
+          <p class="mt-4 max-w-xl text-lg text-concrete-200">{company.promo.text}</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button type="button" class="btn-accent" @click="$store.lead.show({ title: 'Зафиксировать цену', type: 'order' })">Зафиксировать цену</button>
+            <a href="/#calculator" class="btn-ghost text-white">Рассчитать партию</a>
+          </div>
+        </div>
+        <div class="self-end rounded-2xl border border-white/15 bg-white/5 p-5 backdrop-blur">
+          <Icon name="eye" size={28} class="text-accent" />
+          <p class="mt-3 text-xl font-bold">Посмотрите плитку вживую</p>
+          <p class="mt-2 text-concrete-200">{company.promo.visitText}</p>
+          <a href="/contacts/" class="mt-4 inline-flex items-center gap-2 font-semibold text-accent hover:underline">Как проехать <Icon name="arrow" size={18} /></a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

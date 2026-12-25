@@ -1,0 +1,50 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import MapEmbed from '../components/MapEmbed.astro';
+import LeadForm from '../components/LeadForm.astro';
+import { company, phoneLink } from '../lib/data';
+---
+<Layout title="Контакты завода Grait-Bet — адрес производства, телефон, режим работы"
+  description={`Контакты ООО «Грайт-Бет»: ${company.phone.display}, ${company.email}. Производство и выставочный стенд: д. Комсомолец, Минский р-н, 12 км от МКАД. ${company.workingHours.text}.`}
+  crumbs={[{ name: 'Контакты', href: '/contacts/' }]}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Контакты</h1>
+    <div class="mt-8 grid gap-8 lg:grid-cols-[1fr_1.3fr]">
+      <div class="grid content-start gap-4">
+        <a href={phoneLink} class="card flex items-center gap-4 p-5 hover:border-graphite">
+          <span class="grid size-12 place-items-center rounded-xl bg-accent text-graphite"><Icon name="phone" /></span>
+          <span><span class="block text-sm text-concrete-600">Менеджер, звонки</span><span class="text-2xl font-bold">{company.phone.display}</span></span>
+        </a>
+        <div class="grid grid-cols-2 gap-3">
+          <a href={company.messengers.telegram} target="_blank" rel="noopener" class="btn-light"><Icon name="telegram" />Telegram</a>
+          <a href={company.messengers.viber} target="_blank" rel="noopener" class="btn-light"><Icon name="viber" />Viber</a>
+        </div>
+        <a href={`mailto:${company.email}`} class="card flex items-center gap-4 p-5 hover:border-graphite"><Icon name="mail" class="text-accent-600" /><span class="text-lg font-semibold">{company.email}</span></a>
+        <div class="card p-5">
+          <p class="flex items-center gap-2 font-bold"><Icon name="clock" class="text-accent-600" />Режим работы</p>
+          <table class="mt-3 w-full text-[15px]"><tbody>
+            {company.workingHours.rows.map((r) => <tr class="border-b border-concrete-100 last:border-0"><th class="py-2 text-left font-normal text-concrete-600">{r.days}</th><td class="py-2 text-right font-semibold">{r.time}</td></tr>)}
+          </tbody></table>
+        </div>
+        <div class="card p-5">
+          <p class="flex items-center gap-2 font-bold"><Icon name="pin" class="text-accent-600" />Производство и выставочный стенд</p>
+          <p class="mt-2 text-concrete-600">{company.address.full}</p>
+          <p class="mt-2 text-sm text-concrete-600">Пожалуйста, предупредите о визите звонком — встретим и покажем образцы всех цветов.</p>
+        </div>
+      </div>
+      <div class="grid content-start gap-6">
+        <MapEmbed height="h-96" />
+        <div class="card p-6">
+          <h2 class="text-2xl">Напишите нам</h2>
+          <div class="mt-4"><LeadForm type="question" button="Отправить" /></div>
+        </div>
+      </div>
+    </div>
+    <div class="mt-10 card p-6">
+      <h2 class="text-2xl">Реквизиты</h2>
+      <p class="mt-3 text-concrete-600">{company.legal.footerText}</p>
+      <p class="mt-2 text-concrete-600">Юридический адрес: {company.address.full}</p>
+    </div>
+  </section>
+</Layout>

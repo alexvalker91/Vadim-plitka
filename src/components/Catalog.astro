@@ -1,0 +1,54 @@
+---
+import ProductCard from './ProductCard.astro';
+import { categoryById, type Product } from '../lib/data';
+interface Props { items: Product[]; tabs?: boolean; initial?: string }
+const { items, tabs = true, initial = 'all' } = Astro.props;
+const groupOf = (p: Product) => (categoryById(p.category).type === 'curb' ? 'bordyury' : p.category);
+const tabList = [
+  { id: 'all', label: 'Все' },
+  { id: 'staryj-gorod', label: 'Старый город' },
+  { id: 'kirpichik', label: 'Кирпичик' },
+  { id: 'bordyury', label: 'Бордюры' },
+].filter((t) => t.id === 'all' || items.some((p) => groupOf(p) === t.id));
+const colors = [...new Map(items.map((p) => [p.color, p.colorHex])).entries()];
+const thicknesses = [...new Set(items.map((p) => p.thickness).filter(Boolean))].sort();
+---
+<div x-data={`catalog('${initial}')`}>
+  <div class="flex flex-col gap-3">
+    {tabs && (
+      <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="tablist" aria-label="Категории">
+        {tabList.map((t) => (
+          <button type="button" role="tab" class="chip text-base" :class={`cat === '${t.id}' && 'chip-active'`} :aria-selected={`cat === '${t.id}'`} @click={`setCat('${t.id}')`}>{t.label}</button>
+        ))}
+      </div>
+    )}
+    <div class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+      <span class="shrink-0 text-sm font-semibold text-concrete-600">Цвет:</span>
+      <button type="button" class="chip" :class="!color && 'chip-active'" @click="color = ''">Любой</button>
+      {colors.map(([c, hex]) => (
+        <button type="button" class="chip" :class={`color === '${c}' && 'chip-active'`} @click={`color = color === '${c}' ? '' : '${c}'`}>
+          <span class="size-3.5 rounded-full ring-1 ring-black/20" style={`background:${hex}`}></span>{c}
+        </button>
+      ))}
+      {thicknesses.length > 1 && (
+        <>
+          <span class="ml-2 shrink-0 text-sm font-semibold text-concrete-600">Толщина:</span>
+          {thicknesses.map((t) => (
+            <button type="button" class="chip" :class={`thick === '${t}' && 'chip-active'`} @click={`thick = thick === '${t}' ? '' : '${t}'`}>{t} мм</button>
+          ))}
+        </>
+      )}
+    </div>
+  </div>
+  <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    {items.map((p, i) => (
+      <div data-group={groupOf(p)} data-color={p.color} data-thick={p.thickness ? String(p.thickness) : ''} x-show="match($el.dataset)" class="flex">
+        <div class="flex w-full flex-col [&>article]:flex-1"><ProductCard p={p} priority={i < 2} /></div>
+      </div>
+    ))}
+  </div>
+  <p x-show="count === 0" x-cloak class="mt-6 rounded-2xl bg-white p-6 text-center text-concrete-600">
+    В этом цвете такой позиции пока нет — но мы <b>изготовим любой цвет под заказ</b>.
+    <button type="button" class="ml-1 font-semibold text-accent-600 underline" @click="color = ''; thick = ''">Сбросить фильтр</button>
+  </p>
+</div>

@@ -1,0 +1,20 @@
+---
+import LeadForm from './LeadForm.astro';
+import Icon from './Icon.astro';
+import { company } from '../lib/data';
+---
+<div id="lead-modal" x-data x-show="$store.lead.open" x-cloak class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby="lead-title" @keydown.escape.window="$store.lead.close()">
+  <div class="absolute inset-0 bg-graphite/70 backdrop-blur-sm" x-show="$store.lead.open" x-transition.opacity @click="$store.lead.close()"></div>
+  <div class="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-7" x-show="$store.lead.open" x-transition>
+    <button type="button" class="absolute top-3 right-3 grid size-11 place-items-center rounded-full hover:bg-concrete-100" @click="$store.lead.close()" aria-label="Закрыть"><Icon name="x" /></button>
+    <p class="eyebrow">Бесплатная консультация</p>
+    <h2 id="lead-title" class="mt-1 pr-10 text-2xl" x-text="$store.lead.title">Быстрый заказ / консультация</h2>
+    <p x-show="$store.lead.product" class="mt-2 rounded-lg bg-concrete-50 px-3 py-2 text-sm"><span class="text-concrete-600">Товар:</span> <b x-text="$store.lead.product"></b></p>
+    <pre x-show="$store.lead.estimate" x-text="$store.lead.estimate" class="mt-2 max-h-40 overflow-auto rounded-lg bg-concrete-50 px-3 py-2 font-sans text-xs whitespace-pre-wrap"></pre>
+    <div class="mt-4"><LeadForm button="Жду звонка" /></div>
+    <div class="mt-4 grid grid-cols-2 gap-2 border-t border-concrete-100 pt-4">
+      <a href={company.messengers.telegram} target="_blank" rel="noopener" class="btn-light min-h-11 py-2 text-sm"><Icon name="telegram" size={18} /> Telegram</a>
+      <a href={company.messengers.viber} target="_blank" rel="noopener" class="btn-light min-h-11 py-2 text-sm"><Icon name="viber" size={18} /> Viber</a>
+    </div>
+  </div>
+</div>

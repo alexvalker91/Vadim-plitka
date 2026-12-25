@@ -1,0 +1,117 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import MobileBar from '../components/MobileBar.astro';
+import LeadModal from '../components/LeadModal.astro';
+import { company, absUrl } from '../lib/data';
+
+export interface Crumb { name: string; href: string }
+interface Props {
+  title: string;
+  description: string;
+  ogImage?: string;
+  ogType?: 'website' | 'product';
+  crumbs?: Crumb[];
+  schema?: Record<string, unknown> | Record<string, unknown>[];
+  noindex?: boolean;
+}
+const { title, description, ogImage = company.seo.ogImage, ogType = 'website', crumbs = [], schema, noindex = false } = Astro.props;
+const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
+const canonical = absUrl(path === '/404/' ? '/' : path);
+const ogAbs = absUrl(ogImage);
+
+const business = {
+  '@context': 'https://schema.org',
+  '@type': ['LocalBusiness', 'HomeAndConstructionBusiness'],
+  '@id': absUrl('/#organization'),
+  name: company.name,
+  legalName: company.legalName,
+  alternateName: company.brand,
+  description: company.positioning,
+  url: company.siteUrl,
+  logo: absUrl('/images/logo.jpg'),
+  image: absUrl(company.seo.ogImage),
+  telephone: company.phone.tel,
+  email: company.email,
+  taxID: company.legal.unp,
+  priceRange: 'BYN',
+  currenciesAccepted: 'BYN',
+  paymentAccepted: company.payment.methods.join(', '),
+  address: {
+    '@type': 'PostalAddress',
+    postalCode: company.address.postalCode,
+    addressCountry: company.address.countryCode,
+    addressRegion: company.address.region,
+    addressLocality: `${company.address.district}, ${company.address.locality}`,
+    streetAddress: company.address.street,
+  },
+  areaServed: ['Минск', 'Минская область'],
+  openingHoursSpecification: company.workingHours.schema.map((h) => ({
+    '@type': 'OpeningHoursSpecification', dayOfWeek: h.days, opens: h.opens, closes: h.closes,
+  })),
+};
+const breadcrumbs = crumbs.length
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [{ name: 'Главная', href: '/' }, ...crumbs].map((c, i) => ({
+        '@type': 'ListItem', position: i + 1, name: c.name, item: absUrl(c.href),
+      })),
+    }
+  : null;
+const schemas = [business, breadcrumbs, ...(Array.isArray(schema) ? schema : schema ? [schema] : [])].filter(Boolean);
+---
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
+    <meta name="theme-color" content="#1E2226" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:locale" content="ru_BY" />
+    <meta property="og:site_name" content={company.brand} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogAbs} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="geo.region" content="BY-MI" />
+    <meta name="geo.placename" content="Минский район" />
+    {schemas.map((s) => <script type="application/ld+json" set:html={JSON.stringify(s)} />)}
+    <slot name="head" />
+  </head>
+  <body x-data class="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">Перейти к содержимому</a>
+    <Header />
+    {crumbs.length > 0 && (
+      <nav aria-label="Хлебные крошки" class="container-x pt-4 text-sm text-concrete-600">
+        <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <li><a href="/" class="hover:text-graphite">Главная</a></li>
+          {crumbs.map((c, i) => (
+            <li class="flex items-center gap-2">
+              <span aria-hidden="true">/</span>
+              {i === crumbs.length - 1 ? <span aria-current="page" class="text-graphite">{c.name}</span> : <a href={c.href} class="hover:text-graphite">{c.name}</a>}
+            </li>
+          ))}
+        </ol>
+      </nav>
+    )}
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+    <MobileBar />
+    <LeadModal />
+    <script>
+      import '../scripts/app.ts';
+    </script>
+  </body>
+</html>

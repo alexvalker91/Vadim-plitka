@@ -1,0 +1,59 @@
+---
+import Icon from './Icon.astro';
+import { company, phoneLink } from '../lib/data';
+const nav = [
+  { href: '/catalog/', label: 'Каталог' },
+  { href: '/#calculator', label: 'Калькулятор' },
+  { href: '/price/', label: 'Прайс-лист' },
+  { href: '/delivery/', label: 'Доставка' },
+  { href: '/about/', label: 'О заводе' },
+  { href: '/contacts/', label: 'Контакты' },
+];
+const current = Astro.url.pathname;
+---
+<header class="sticky top-0 z-40 border-b border-white/10 bg-graphite text-white" x-data="{ menu: false }" @keydown.escape.window="menu = false">
+  <div class="container-x flex h-16 items-center gap-4 md:h-20">
+    <a href="/" class="flex shrink-0 items-center gap-3" aria-label={`${company.brand} — на главную`}>
+      <picture>
+        <source srcset="/images/logo.webp" type="image/webp" />
+        <img src="/images/logo.jpg" alt="" width="44" height="44" class="size-11 rounded-lg bg-white object-contain p-0.5" />
+      </picture>
+      <span class="leading-tight">
+        <span class="block text-lg font-bold tracking-tight">{company.brand}</span>
+        <span class="hidden text-xs text-concrete-400 sm:block">Завод плитки и бордюров · 12 км от МКАД</span>
+      </span>
+    </a>
+    <nav class="ml-auto hidden lg:block" aria-label="Основное меню">
+      <ul class="flex items-center gap-1">
+        {nav.map((n) => (
+          <li><a href={n.href} class:list={['rounded-lg px-2.5 py-2 text-[15px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-3', current.startsWith(n.href) && n.href !== '/#calculator' && 'text-accent']}>{n.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+    <div class="ml-auto flex items-center gap-3 lg:ml-4">
+      <div class="hidden text-right md:block lg:hidden xl:block">
+        <a href={phoneLink} class="block text-lg font-bold whitespace-nowrap hover:text-accent">{company.phone.display}</a>
+        <span class="block text-xs text-concrete-400">Пн–Пт 8–19, Сб 10–15</span>
+      </div>
+      <button type="button" class="btn-accent hidden min-h-11 py-2 text-[15px] whitespace-nowrap sm:inline-flex lg:hidden xl:inline-flex" @click="$store.lead.show({ title: 'Заказать звонок', type: 'callback' })">Перезвоните мне</button>
+      <a href={phoneLink} class="grid size-11 place-items-center rounded-xl bg-white/10 md:hidden" aria-label={`Позвонить ${company.phone.display}`}><Icon name="phone" size={20} /></a>
+      <button type="button" class="grid size-11 place-items-center rounded-xl bg-white/10 lg:hidden" @click="menu = !menu" :aria-expanded="menu" aria-controls="mobile-menu" aria-label="Меню">
+        <span x-show="!menu"><Icon name="menu" /></span>
+        <span x-show="menu" x-cloak><Icon name="x" /></span>
+      </button>
+    </div>
+  </div>
+  <div id="mobile-menu" x-show="menu" x-cloak x-transition.opacity class="border-t border-white/10 lg:hidden">
+    <nav class="container-x py-3" aria-label="Мобильное меню">
+      <ul class="grid gap-1">
+        {nav.map((n) => (
+          <li><a href={n.href} @click="menu = false" class="block rounded-lg px-3 py-3 text-lg font-medium hover:bg-white/10">{n.label}</a></li>
+        ))}
+      </ul>
+      <div class="mt-3 border-t border-white/10 px-3 pt-4 pb-2 text-sm text-concrete-400">
+        <p>{company.workingHours.text}</p>
+        <p class="mt-1">{company.address.short}</p>
+      </div>
+    </nav>
+  </div>
+</header>

@@ -1,0 +1,75 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import Picture from '../components/Picture.astro';
+import MapEmbed from '../components/MapEmbed.astro';
+import LeadForm from '../components/LeadForm.astro';
+import { delivery, company, phoneLink, products, minPrice } from '../lib/data';
+import { formatNumber, formatPrice } from '../lib/format';
+const from = formatNumber(minPrice(products.filter((p) => p.unit === 'м²')));
+const faq = [
+  { q: 'Сколько весит партия плитки?', a: `Квадратный метр плитки толщиной 60 мм весит около 135 кг, 80 мм — около 180 кг. 100 м² плитки 60 мм — это примерно 13–14 тонн. Точный вес и число поддонов покажет калькулятор на главной.` },
+  { q: 'Какой манипулятор нужен?', a: 'До 5 т (≈ 35 м² плитки 60 мм) — небольшой манипулятор; до 10 т — средний; крупные партии везём длинномером с манипулятором или в несколько рейсов. Поможем подобрать машину.' },
+  { q: 'Можно ли выгрузить поддоны на участок?', a: 'Да, манипулятор снимает поддоны и ставит их на ровную площадку у места укладки — грузчики не нужны. Важно, чтобы машина могла подъехать к участку.' },
+  { q: 'Возвращаются ли поддоны?', a: 'Условия возврата поддонов уточняйте у менеджера при оформлении заказа.' },
+  { q: 'Можно купить сейчас, а забрать позже?', a: `Да! ${company.promo.text}` },
+];
+const faqSchema = {
+  '@context': 'https://schema.org', '@type': 'FAQPage',
+  mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+};
+---
+<Layout title="Доставка тротуарной плитки манипулятором по Минску и области, оплата | Grait-Bet"
+  description="Доставка тротуарной плитки и бордюров манипулятором в Минск, Заславль, Ратомку, Сёмково, Боровляны, Колодищи, Логойск, Молодечно, Фаниполь, Дзержинск. Самовывоз с завода в 12 км от МКАД."
+  crumbs={[{ name: 'Доставка и оплата', href: '/delivery/' }]} schema={faqSchema}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Доставка, оплата и помощь с манипулятором</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Тротуарная плитка от {from} руб./м² и бортовой камень — с завода в д. Комсомолец ({company.distanceFromMinskKm} км от МКАД). Поможем организовать доставку манипулятором по адекватной цене или подготовим партию к самовывозу.</p>
+
+    <div class="mt-8 grid gap-4 md:grid-cols-3">
+      <div class="card p-5"><Icon name="truck" size={30} class="text-accent-600" /><h2 class="mt-3 text-xl">Доставка манипулятором</h2><p class="mt-2 text-concrete-600">Подберём машину под тоннаж: {delivery.trucks.map((t) => t.name.toLowerCase()).join(', ')}. Выгрузка поддонов на участок.</p></div>
+      <div class="card p-5"><Icon name="factory" size={30} class="text-accent-600" /><h2 class="mt-3 text-xl">{delivery.pickup.title}</h2><p class="mt-2 text-concrete-600">{delivery.pickup.text}</p></div>
+      <div class="card p-5"><Icon name="box" size={30} class="text-accent-600" /><h2 class="mt-3 text-xl">Бесплатное хранение</h2><p class="mt-2 text-concrete-600">{company.promo.text}</p></div>
+    </div>
+
+    <h2 class="h2 mt-14">Оплата</h2>
+    <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_1.2fr] lg:items-center">
+      <ul class="grid gap-3">
+        {company.payment.methods.map((m) => <li class="flex items-center gap-3 text-lg"><span class="grid size-9 place-items-center rounded-lg bg-accent-50 text-accent-600"><Icon name="wallet" size={20} /></span>{m}</li>)}
+      </ul>
+      <div class="grid grid-cols-2 gap-3">
+        {company.payment.banners.map((b, i) => <Picture src={b} alt={i === 0 ? 'Способы оплаты: банковская карта, карта Халва, наличные, E-pos' : 'Рассрочка по карте Халва'} widths={[800]} sizes="(min-width:1024px) 30vw, 50vw" imgClass="w-full rounded-2xl" width={1344} height={768} />)}
+      </div>
+    </div>
+
+    <h2 class="h2 mt-14">Куда доставляем</h2>
+    <p class="mt-3 max-w-3xl text-concrete-600">Основные направления по Минскому району и области. Расстояние — ориентировочно от МКАД. Не нашли свой населённый пункт? Позвоните — доставим и туда.</p>
+    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {delivery.areas.map((a) => (
+        <article id={a.slug} class="card scroll-mt-24 p-5">
+          <h3 class="text-xl">Тротуарная плитка с доставкой {a.inName}</h3>
+          <p class="mt-1 text-sm font-semibold text-accent-600">{a.distanceKm > 0 ? `≈ ${a.distanceKm} км от МКАД` : 'в черте МКАД'}{a.priceFrom ? ` · доставка от ${formatPrice(a.priceFrom)}` : ''}</p>
+          <p class="mt-2 text-concrete-600">{a.text}</p>
+        </article>
+      ))}
+    </div>
+
+    <div class="mt-14 grid gap-8 lg:grid-cols-2">
+      <div>
+        <h2 class="h2">Частые вопросы</h2>
+        <div class="mt-6 grid gap-3">
+          {faq.map((f) => (
+            <details class="card group p-5">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold">{f.q}<span class="text-2xl text-accent-600 transition-transform group-open:rotate-45">+</span></summary>
+              <p class="mt-3 text-concrete-600">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+      <div class="grid content-start gap-6">
+        <MapEmbed />
+        <div class="card p-5"><p class="text-xl font-bold">Рассчитаем доставку</p><p class="mt-1 text-concrete-600">Оставьте телефон и адрес — подскажем, какая машина нужна и сколько стоит доставка. Или звоните: <a href={phoneLink} class="font-semibold text-graphite underline">{company.phone.display}</a></p><div class="mt-4"><LeadForm type="question" button="Рассчитать доставку" /></div></div>
+      </div>
+    </div>
+  </section>
+</Layout>

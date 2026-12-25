@@ -1,0 +1,13 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { categories } from '../lib/data';
+---
+<Layout title="Страница не найдена — Grait-Bet" description="Такой страницы нет. Перейдите в каталог тротуарной плитки и бордюров Grait-Bet." noindex>
+  <section class="container-x py-20 text-center">
+    <p class="text-7xl font-bold text-accent">404</p>
+    <h1 class="mt-4 text-3xl">Страница не найдена</h1>
+    <p class="mt-3 text-concrete-600">Возможно, она переехала со старого сайта. Загляните в каталог:</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-2">{categories.map((c) => <a href={`/catalog/${c.slug}/`} class="chip text-base">{c.shortName}</a>)}</div>
+    <a href="/" class="btn-accent mt-8">На главную</a>
+  </section>
+</Layout>

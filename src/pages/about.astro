@@ -1,0 +1,46 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import Picture from '../components/Picture.astro';
+import TechSteps from '../components/TechSteps.astro';
+import Reviews from '../components/Reviews.astro';
+import { company, categories } from '../lib/data';
+const facts = [
+  { icon: 'factory', title: 'Полный цикл', text: 'Сами готовим смесь, формуем, пропариваем и складируем продукцию — без перекупщиков и посредников.' },
+  { icon: 'steam', title: 'Пропарочная камера', text: 'Обязательная тепловлажностная обработка: камень набирает прочность равномерно, без трещин и высолов от пересыхания.' },
+  { icon: 'shield', title: `Гарантия ${company.warrantyMonths} месяцев`, text: 'Отвечаем за свою плитку — продукция соответствует требованиям СТБ.' },
+  { icon: 'eye', title: 'Выставочный стенд', text: 'На производстве собраны образцы всех цветов и форм — приезжайте и выберите вживую.' },
+];
+---
+<Layout title="О заводе Grait-Bet — производство тротуарной плитки под Минском, технология пропаривания"
+  description="ООО «Грайт-Бет» — завод вибропрессованной тротуарной плитки и бортового камня полного цикла в 12 км от Минска. Пропарочная камера, СТБ, гарантия 36 месяцев, выставочный стенд с образцами."
+  crumbs={[{ name: 'О заводе', href: '/about/' }]}>
+  <section class="container-x grid gap-8 py-8 lg:grid-cols-2 lg:items-center">
+    <div>
+      <p class="eyebrow">О заводе</p>
+      <h1 class="mt-2 text-3xl sm:text-4xl">Завод тротуарной плитки и бордюров полного цикла под Минском</h1>
+      <p class="mt-4 text-lg text-concrete-600">{company.positioning}</p>
+      <p class="mt-4 text-lg text-concrete-600">Выпускаем {categories.map((c) => c.shortName.toLowerCase()).join(', ')} — для частных дворов, дорожек, парковок и объектов благоустройства. Продаём напрямую с производства по ценам завода.</p>
+    </div>
+    <Picture src="/images/site/yard.jpg" alt="Склад готовой продукции Grait-Bet: поддоны с тротуарной плиткой" widths={[800, 1600]} sizes="(min-width:1024px) 50vw, 100vw" loading="eager" imgClass="aspect-[4/3] w-full rounded-3xl object-cover" width={1600} height={1200} />
+  </section>
+  <section class="container-x grid gap-4 pb-12 sm:grid-cols-2 lg:grid-cols-4">
+    {facts.map((f) => <div class="card p-5"><Icon name={f.icon} size={30} class="text-accent-600" /><h2 class="mt-3 text-xl">{f.title}</h2><p class="mt-2 text-concrete-600">{f.text}</p></div>)}
+  </section>
+  <TechSteps />
+  <section class="container-x grid gap-6 py-12 lg:grid-cols-2">
+    <Picture src="/images/site/pattern.jpg" alt="Мощение плиткой «Старый город» в нескольких цветах" widths={[800, 1600]} sizes="(min-width:1024px) 50vw, 100vw" imgClass="aspect-[4/3] w-full rounded-3xl object-cover" width={1600} height={1200} />
+    <div class="card p-6">
+      <h2 class="text-2xl">Реквизиты</h2>
+      <dl class="mt-4 grid gap-3 text-[15px]">
+        <div><dt class="text-concrete-600">Полное наименование</dt><dd class="font-medium">{company.legalName}</dd></div>
+        <div><dt class="text-concrete-600">УНП</dt><dd class="font-medium">{company.legal.unp}</dd></div>
+        <div><dt class="text-concrete-600">Регистрация</dt><dd class="font-medium">Зарегистрировано {company.legal.registeredBy} {company.legal.registeredAt}</dd></div>
+        <div><dt class="text-concrete-600">Юридический адрес и производство</dt><dd class="font-medium">{company.address.full}</dd></div>
+        <div><dt class="text-concrete-600">Торговый реестр</dt><dd class="font-medium">{company.legal.tradeRegister}</dd></div>
+        <div><dt class="text-concrete-600">Книга замечаний и предложений</dt><dd class="font-medium">{company.legal.complaintsBook}</dd></div>
+      </dl>
+    </div>
+  </section>
+  <Reviews />
+</Layout>

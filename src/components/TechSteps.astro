@@ -1,0 +1,35 @@
+---
+import Icon from './Icon.astro';
+import Picture from './Picture.astro';
+const steps = [
+  { icon: 'drop', title: 'Дозация и пигмент в массе', text: 'Цемент, песок, щебень и вода дозируются по рецептуре. Пигмент вводится прямо в замес — цвет на всю толщину камня, а не только сверху.' },
+  { icon: 'vibrate', title: 'Формовка на вибропрессе', text: 'Жёсткая смесь уплотняется вибрацией и давлением. Минимум пор и воды — выше прочность и морозостойкость, чем у литой плитки.' },
+  { icon: 'steam', title: 'Сушка в пропарочной камере', text: 'Камни набирают прочность в камере при контролируемых температуре и влажности. Без пересыхания и трещин — даже в холодный сезон.' },
+  { icon: 'ruler', title: 'Контроль геометрии', text: 'Проверяем размеры, ровность граней и прочность партии. Плитка ложится ровно, без «ступенек» и широких швов.' },
+];
+---
+<section class="section bg-white" aria-labelledby="tech-title">
+  <div class="container-x grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-center">
+    <div>
+      <p class="eyebrow">Технология</p>
+      <h2 id="tech-title" class="h2 mt-2">Почему наша плитка служит в 2–3 раза дольше кустарного литья</h2>
+      <p class="mt-4 text-lg text-concrete-600">Литая плитка из «гаражного» цеха часто впитывает воду, крошится после первых зим и выцветает. Вибропрессованная плитка с пропариванием — плотный камень с одинаковой прочностью по всей партии.</p>
+      <Picture src="/images/site/factory.jpg" alt="Готовая плитка на поддонах в цехе завода Grait-Bet" widths={[800, 1600]} sizes="(min-width:1024px) 40vw, 100vw" class="mt-6 block" imgClass="aspect-[4/3] w-full rounded-2xl object-cover" width={1200} height={900} />
+    </div>
+    <ol class="relative grid gap-4">
+      {steps.map((s, i) => (
+        <li class="card relative flex gap-4 p-5">
+          <div class="flex flex-col items-center">
+            <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-accent-50 text-accent-600"><Icon name={s.icon} size={26} /></span>
+            {i < steps.length - 1 && <span class="mt-2 w-0.5 flex-1 bg-concrete-200" aria-hidden="true"></span>}
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-concrete-600">Шаг {i + 1}</p>
+            <h3 class="mt-0.5 text-xl">{s.title}</h3>
+            <p class="mt-2 text-concrete-600">{s.text}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>

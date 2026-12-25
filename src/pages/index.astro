@@ -1,0 +1,108 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import Picture from '../components/Picture.astro';
+import Catalog from '../components/Catalog.astro';
+import CustomColor from '../components/CustomColor.astro';
+import Calculator from '../components/Calculator.astro';
+import TechSteps from '../components/TechSteps.astro';
+import Promo from '../components/Promo.astro';
+import Reviews from '../components/Reviews.astro';
+import DeliveryBlock from '../components/DeliveryBlock.astro';
+import LeadForm from '../components/LeadForm.astro';
+import { company, products, categories, productsIn, minPrice, phoneLink, absUrl } from '../lib/data';
+import { formatNumber } from '../lib/format';
+
+const from = formatNumber(minPrice(products.filter((p) => p.unit === 'м²')));
+const bullets = [
+  { icon: 'vibrate', text: 'Вибропресс + пропарочная камера' },
+  { icon: 'shield', text: `Гарантия ${company.warrantyMonths} месяцев` },
+  { icon: 'wallet', text: `Цены завода от ${from} руб./м²` },
+  { icon: 'eye', text: 'Выставочный стенд в д. Комсомолец' },
+];
+const itemList = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Каталог тротуарной плитки и бордюров Grait-Bet',
+  itemListElement: products.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: absUrl(`/product/${p.slug}/`), name: p.name })),
+};
+---
+<Layout title={company.seo.defaultTitle} description={company.seo.defaultDescription} schema={itemList}>
+  <!-- HERO -->
+  <section class="relative overflow-hidden bg-graphite text-white">
+    <Picture src="/images/site/hero.jpg" alt="Дорожка из плитки «Старый город» с бордюром производства Grait-Bet" widths={[800, 1600]} loading="eager" fetchpriority="high" class="absolute inset-0" imgClass="size-full object-cover opacity-45" width={1600} height={1200} />
+    <div class="absolute inset-0 bg-gradient-to-t from-graphite via-graphite/75 to-graphite/30 lg:bg-gradient-to-r lg:from-graphite lg:via-graphite/85 lg:to-transparent"></div>
+    <div class="container-x relative grid gap-10 py-12 md:py-20 lg:grid-cols-[1.3fr_1fr] lg:items-center lg:py-28">
+      <div>
+        <p class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-sm font-medium backdrop-blur"><span class="size-2 rounded-full bg-ok"></span>Прямой производитель · {company.distanceFromMinskKm} км от Минска</p>
+        <h1 class="mt-5 text-4xl sm:text-5xl lg:text-6xl">Тротуарная плитка и бордюры <span class="text-accent">от завода</span> — без посредников</h1>
+        <p class="mt-5 max-w-2xl text-lg text-concrete-200 sm:text-xl">Вибропрессованная плитка «Старый город», «Кирпичик» и бортовой камень собственного производства. Сушка в пропарочной камере, соответствие СТБ.</p>
+        <ul class="mt-6 grid gap-3 sm:grid-cols-2">
+          {bullets.map((b) => (
+            <li class="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 backdrop-blur"><span class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-graphite"><Icon name={b.icon} size={20} /></span><span class="font-medium">{b.text}</span></li>
+          ))}
+        </ul>
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+          <a href="#calculator" class="btn-accent text-lg"><Icon name="calc" />Рассчитать стоимость с доставкой</a>
+          <a href="#catalog" class="btn-ghost text-lg text-white">Смотреть каталог</a>
+        </div>
+      </div>
+      <div class="hidden rounded-3xl bg-white p-6 text-graphite shadow-2xl lg:block">
+        <p class="eyebrow">Бесплатная консультация</p>
+        <p class="mt-1 text-2xl font-bold">Подберём плитку под вашу задачу</p>
+        <p class="mt-2 text-concrete-600">Дорожка, двор или заезд для грузовика — посоветуем толщину, цвет и посчитаем партию.</p>
+        <div class="mt-5"><LeadForm type="callback" button="Перезвоните мне" withComment={false} /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Trust bar -->
+  <section class="border-b border-concrete-200 bg-white" aria-label="Наши преимущества">
+    <div class="container-x grid grid-cols-2 gap-px py-2 text-center md:grid-cols-4">
+      {[['36 мес.', 'гарантия на плитку'], ['12 км', 'от МКАД — склад и стенд'], [`${products.length} позиций`, 'в наличии на складе'], ['0 наценок', 'цены завода, без дилеров']].map(([a, b]) => (
+        <div class="px-2 py-4"><p class="text-2xl font-bold md:text-3xl">{a}</p><p class="text-sm text-concrete-600">{b}</p></div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Каталог -->
+  <section id="catalog" class="section scroll-mt-16" aria-labelledby="catalog-title">
+    <div class="container-x">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="eyebrow">Каталог</p>
+          <h2 id="catalog-title" class="h2 mt-2">Плитка и бордюры в наличии</h2>
+        </div>
+        <a href="/price/" class="inline-flex items-center gap-2 font-semibold text-accent-600 hover:underline">Весь прайс-лист <Icon name="arrow" size={18} /></a>
+      </div>
+      <div class="mt-6"><Catalog items={products} /></div>
+      <div class="mt-6"><CustomColor /></div>
+      <div class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {categories.map((c) => (
+          <a href={`/catalog/${c.slug}/`} class="card flex items-center justify-between gap-3 p-4 hover:border-graphite">
+            <span><span class="block font-semibold">{c.shortName}</span><span class="text-sm text-concrete-600">от {formatNumber(minPrice(productsIn(c.id)))} руб./{productsIn(c.id)[0].unit}</span></span>
+            <Icon name="arrow" class="text-accent-600" />
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <Calculator />
+  <TechSteps />
+  <Promo />
+  <Reviews />
+  <DeliveryBlock />
+
+  <!-- Финальный CTA -->
+  <section class="section bg-graphite text-white" aria-labelledby="cta-title">
+    <div class="container-x grid gap-8 lg:grid-cols-2 lg:items-center">
+      <div>
+        <h2 id="cta-title" class="h2">Остались вопросы? Позвоните — ответим как производитель, а не перекупщик</h2>
+        <p class="mt-4 text-lg text-concrete-200">{company.workingHours.text}</p>
+        <a href={phoneLink} class="mt-6 inline-flex items-center gap-3 text-3xl font-bold hover:text-accent"><Icon name="phone" size={30} />{company.phone.display}</a>
+      </div>
+      <div class="rounded-3xl bg-graphite-800 p-6"><LeadForm type="question" button="Задать вопрос" dark /></div>
+    </div>
+  </section>
+</Layout>

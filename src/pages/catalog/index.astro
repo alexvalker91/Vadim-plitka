@@ -1,0 +1,31 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Catalog from '../../components/Catalog.astro';
+import CustomColor from '../../components/CustomColor.astro';
+import Calculator from '../../components/Calculator.astro';
+import Picture from '../../components/Picture.astro';
+import { products, categories, productsIn, minPrice } from '../../lib/data';
+import { formatNumber } from '../../lib/format';
+---
+<Layout title="Каталог тротуарной плитки и бордюров от производителя — цены завода | Grait-Bet"
+  description={`Каталог Grait-Bet: тротуарная плитка «Старый город», «Кирпичик» 60/80 мм, тротуарный и дорожный борт. ${products.length} позиций в наличии, цены от ${formatNumber(minPrice(products))} руб. Завод в 12 км от Минска.`}
+  crumbs={[{ name: 'Каталог', href: '/catalog/' }]}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Каталог тротуарной плитки и бордюров</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Вся продукция — собственного производства на вибропрессе с сушкой в пропарочной камере. Гарантия 36 месяцев, цены завода без посредников.</p>
+    <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {categories.map((c) => {
+        const items = productsIn(c.id);
+        return (
+          <a href={`/catalog/${c.slug}/`} class="card group flex items-center gap-3 overflow-hidden p-2 pr-4 hover:border-graphite">
+            <Picture src={items[0].images[0]} alt="" sizes="80px" imgClass="size-20 rounded-xl object-cover" width={80} height={80} />
+            <span><span class="block font-semibold group-hover:text-accent-600">{c.name}</span><span class="text-sm text-concrete-600">{items.length} поз. · от {formatNumber(minPrice(items))} руб./{items[0].unit}</span></span>
+          </a>
+        );
+      })}
+    </div>
+    <div class="mt-10"><Catalog items={products} /></div>
+    <div class="mt-6"><CustomColor /></div>
+  </section>
+  <Calculator />
+</Layout>

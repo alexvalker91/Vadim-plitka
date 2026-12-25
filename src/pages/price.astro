@@ -1,0 +1,56 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import { categories, productsIn, company, phoneLink, customColor } from '../lib/data';
+import { formatNumber, discountPercent } from '../lib/format';
+import productsJson from '../data/products.json';
+const updated = new Date(productsJson.updatedAt).toLocaleDateString('ru-RU');
+---
+<Layout title="Прайс-лист на тротуарную плитку и бордюры — цены завода в Минске | Grait-Bet"
+  description="Актуальный прайс-лист Grait-Bet: тротуарная плитка «Старый город», «Кирпичик», тротуарный и дорожный борт. Цены завода в руб. за м² и пог. м, скидки. Распечатайте или сохраните в PDF."
+  crumbs={[{ name: 'Прайс-лист', href: '/price/' }]}>
+  <section class="container-x py-8">
+    <div class="print-only mb-4">
+      <p class="text-xl font-bold">{company.name} — прайс-лист от {updated}</p>
+      <p>{company.phone.display} · {company.email} · {company.siteUrl.replace('https://', '')}</p>
+      <p>{company.address.full}</p>
+    </div>
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-3xl sm:text-4xl">Прайс-лист</h1>
+        <p class="mt-2 text-concrete-600">Цены завода в белорусских рублях. Обновлено {updated}.</p>
+      </div>
+      <button type="button" onclick="window.print()" class="btn-dark no-print"><Icon name="printer" size={20} />Распечатать / PDF</button>
+    </div>
+    <div class="mt-8 grid gap-8">
+      {categories.map((c) => (
+        <div class="card overflow-hidden break-inside-avoid">
+          <h2 class="bg-graphite px-5 py-3 text-lg text-white sm:text-xl"><a href={`/catalog/${c.slug}/`} class="hover:text-accent">{c.name}</a></h2>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[560px] text-left text-[15px]">
+              <thead class="bg-concrete-50 text-sm text-concrete-600">
+                <tr><th class="px-5 py-3 font-semibold">Наименование</th><th class="px-3 py-3 font-semibold">Цвет</th><th class="px-3 py-3 text-right font-semibold">Цена</th><th class="px-3 py-3 text-right font-semibold">Было</th><th class="px-5 py-3 text-right font-semibold">Ед.</th></tr>
+              </thead>
+              <tbody>
+                {productsIn(c.id).map((p) => (
+                  <tr class="border-t border-concrete-100">
+                    <td class="px-5 py-3"><a href={`/product/${p.slug}/`} class="font-medium hover:text-accent-600">{p.model}{p.note ? ` (${p.note})` : ''}</a></td>
+                    <td class="px-3 py-3"><span class="inline-flex items-center gap-2"><span class="size-3.5 rounded-full ring-1 ring-black/15" style={`background:${p.colorHex}`}></span>{p.color}</span></td>
+                    <td class="px-3 py-3 text-right text-lg font-bold whitespace-nowrap">{formatNumber(p.price)} <span class="text-sm font-medium">руб.</span></td>
+                    <td class="px-3 py-3 text-right whitespace-nowrap text-concrete-400">{p.oldPrice ? <s>{formatNumber(p.oldPrice)}</s> : '—'}{discountPercent(p.price, p.oldPrice) > 0 && <span class="ml-1 text-xs font-bold text-sale">−{discountPercent(p.price, p.oldPrice)}%</span>}</td>
+                    <td class="px-5 py-3 text-right whitespace-nowrap">{p.unit}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </div>
+    <div class="mt-8 grid gap-4 md:grid-cols-2">
+      <div class="card p-5"><p class="font-bold">{customColor.title}</p><p class="mt-1 text-concrete-600">{customColor.text}</p></div>
+      <div class="card p-5"><p class="font-bold">Оптовым покупателям и строительным организациям</p><p class="mt-1 text-concrete-600">Индивидуальные условия на крупные партии и объекты. Звоните: <a href={phoneLink} class="font-semibold text-graphite underline">{company.phone.display}</a></p></div>
+    </div>
+    <p class="mt-6 text-sm text-concrete-600">Цены не являются публичной офертой. Стоимость доставки рассчитывается отдельно. {company.legal.footerText}</p>
+  </section>
+</Layout>

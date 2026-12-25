@@ -1,0 +1,16 @@
+---
+// Фото из public/images: <name>.jpg + сгенерированные <name>-<w>.webp (см. scripts/fetch-assets.mjs)
+import fs from 'node:fs';
+import path from 'node:path';
+interface Props { src: string; alt: string; widths?: number[]; sizes?: string; class?: string; imgClass?: string; loading?: 'lazy' | 'eager'; fetchpriority?: 'high' | 'auto'; width?: number; height?: number }
+const { src, alt, widths = [480, 1000], sizes = '100vw', class: cls, imgClass = '', loading = 'lazy', fetchpriority = 'auto', width = 800, height = 800 } = Astro.props;
+const isJpg = src.endsWith('.jpg');
+const base = src.replace(/\.jpg$/, '');
+const pub = path.join(process.cwd(), 'public');
+const avail = isJpg ? widths.filter((w) => fs.existsSync(path.join(pub, `${base}-${w}.webp`))) : [];
+const srcset = avail.map((w) => `${base}-${w}.webp ${w}w`).join(', ');
+---
+<picture class={cls}>
+  {srcset && <source type="image/webp" srcset={srcset} sizes={sizes} />}
+  <img src={src} alt={alt} loading={loading} decoding="async" fetchpriority={fetchpriority} width={width} height={height} class={imgClass} />
+</picture>

@@ -1,0 +1,44 @@
+---
+// Форма заявки. Без props — работает в модалке (контекст из $store.lead), с type — встраиваемая.
+import { company, phoneLink } from '../lib/data';
+interface Props { type?: 'callback' | 'order' | 'question'; product?: string; button?: string; dark?: boolean; withComment?: boolean }
+const { type, product, button = 'Отправить заявку', dark = false, withComment = true } = Astro.props;
+const init = type ? `leadForm(${JSON.stringify({ type, product })})` : 'leadForm()';
+const uid = Math.random().toString(36).slice(2, 8);
+---
+<div x-data={init}>
+  <form x-show="status !== 'ok'" @submit.prevent="submit" class="grid gap-3" novalidate>
+    <div>
+      <label for={`n-${uid}`} class:list={['label', dark && 'text-concrete-200']}>Имя</label>
+      <input id={`n-${uid}`} x-model="name" class="input" autocomplete="name" placeholder="Как к вам обращаться" maxlength="60" />
+    </div>
+    <div>
+      <label for={`p-${uid}`} class:list={['label', dark && 'text-concrete-200']}>Телефон <span class="text-sale">*</span></label>
+      <input id={`p-${uid}`} :value="phone" @input="onPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="+375 (29) 000-00-00" required />
+    </div>
+    {withComment && (
+      <div>
+        <label for={`c-${uid}`} class:list={['label', dark && 'text-concrete-200']}>Комментарий</label>
+        <textarea id={`c-${uid}`} x-model="comment" class="input min-h-24" rows="3" maxlength="1000" placeholder="Площадь, цвет, адрес доставки — если знаете"></textarea>
+      </div>
+    )}
+    <!-- honeypot: боты заполняют, люди не видят -->
+    <div class="absolute -left-[9999px]" aria-hidden="true">
+      <label>Сайт <input x-model="website" tabindex="-1" autocomplete="off" name="website" /></label>
+    </div>
+    <p x-show="error" x-text="error" x-cloak class="rounded-lg bg-sale/10 px-3 py-2 text-sm font-medium text-sale" role="alert"></p>
+    <button type="submit" class="btn-accent w-full" :disabled="status === 'sending'">
+      <span x-show="status !== 'sending'">{button}</span>
+      <span x-show="status === 'sending'" x-cloak>Отправляем…</span>
+    </button>
+    <p class:list={['text-xs', dark ? 'text-concrete-400' : 'text-concrete-600']}>Перезвоним в рабочее время. Нажимая кнопку, вы соглашаетесь на обработку персональных данных для связи с вами.</p>
+  </form>
+  <div x-show="status === 'ok'" x-cloak class="py-6 text-center" role="status">
+    <div class="mx-auto grid size-16 place-items-center rounded-full bg-ok/15 text-ok">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+    </div>
+    <p class:list={['mt-4 text-xl font-bold', dark && 'text-white']}>Заявка принята!</p>
+    <p class:list={['mt-2', dark ? 'text-concrete-200' : 'text-concrete-600']}>Менеджер перезвонит вам в ближайшее рабочее время. Срочно? Звоните: <a href={phoneLink} class="font-semibold underline">{company.phone.display}</a></p>
+    <button type="button" class="mt-4 text-sm underline" @click="reset">Отправить ещё одну заявку</button>
+  </div>
+</div>

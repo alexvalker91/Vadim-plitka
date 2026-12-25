@@ -1,0 +1,175 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import Picture from '../../components/Picture.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import CustomColor from '../../components/CustomColor.astro';
+import { products, categoryById, siblings, descriptionParas, company, phoneLink, absUrl, type Product } from '../../lib/data';
+import { formatNumber, discountPercent } from '../../lib/format';
+
+export function getStaticPaths() {
+  return products.map((p) => ({ params: { slug: p.slug }, props: { p } }));
+}
+const { p } = Astro.props as { p: Product };
+const cat = categoryById(p.category);
+const fam = siblings(p);
+const thicknesses = [...new Set(fam.map((x) => x.thickness).filter(Boolean))] as number[];
+const sameThick = fam.filter((x) => x.thickness === p.thickness);
+const thickTarget = (t: number) => fam.find((x) => x.thickness === t && x.color === p.color) || fam.find((x) => x.thickness === t)!;
+const off = discountPercent(p.price, p.oldPrice);
+const paras = descriptionParas(p);
+const perPallet = p.sqmPerPallet ?? p.mPerPallet;
+const weight = p.weightPerSqm ?? p.weightPerM;
+const related = products.filter((x) => x.category !== p.category && x.colorSlug === p.colorSlug).slice(0, 4);
+const title = `${p.name} — ${formatNumber(p.price)} руб./${p.unit} от производителя | Grait-Bet`;
+const description = `${p.name}: цена ${formatNumber(p.price)} руб./${p.unit}${p.oldPrice ? ` (вместо ${formatNumber(p.oldPrice)})` : ''}. В наличии на заводе под Минском, вибропресс + пропарочная камера, гарантия ${company.warrantyMonths} мес. Доставка манипулятором.`;
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: p.name,
+  sku: p.slug,
+  category: cat.name,
+  color: p.color,
+  image: p.images.map((i) => absUrl(i)),
+  description: paras[0] || cat.intro,
+  brand: { '@type': 'Brand', name: company.brand },
+  manufacturer: { '@id': absUrl('/#organization') },
+  additionalProperty: p.specs.map((s) => ({ '@type': 'PropertyValue', name: s.label, value: s.value })),
+  offers: {
+    '@type': 'Offer',
+    url: absUrl(`/product/${p.slug}/`),
+    price: p.price.toFixed(2),
+    priceCurrency: 'BYN',
+    availability: p.inStock ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
+    itemCondition: 'https://schema.org/NewCondition',
+    priceValidUntil: `${new Date().getFullYear()}-12-31`,
+    priceSpecification: { '@type': 'UnitPriceSpecification', price: p.price.toFixed(2), priceCurrency: 'BYN', unitText: p.unit },
+    seller: { '@id': absUrl('/#organization') },
+  },
+};
+---
+<Layout title={title} description={description} ogImage={p.images[0]} ogType="product" schema={schema}
+  crumbs={[{ name: 'Каталог', href: '/catalog/' }, { name: cat.shortName, href: `/catalog/${cat.slug}/` }, { name: `${p.model}, ${p.color.toLowerCase()}`, href: `/product/${p.slug}/` }]}>
+  <section class="container-x grid gap-8 py-6 lg:grid-cols-2 lg:gap-12 lg:py-10">
+    <!-- Галерея -->
+    <div x-data={`gallery(${p.images.length})`} class="min-w-0">
+      <div class="relative overflow-hidden rounded-2xl bg-concrete-100">
+        <div x-ref="track" @scroll.debounce.80ms="onScroll" class="flex aspect-square snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {p.images.map((src, i) => (
+            <Picture src={src} alt={`${p.name}, фото ${i + 1}`} sizes="(min-width:1024px) 50vw, 100vw" loading={i === 0 ? 'eager' : 'lazy'} fetchpriority={i === 0 ? 'high' : 'auto'} class="w-full shrink-0 snap-center" imgClass="size-full object-cover" width={1000} height={1000} />
+          ))}
+        </div>
+        {off > 0 && <span class="absolute top-4 left-4 rounded-lg bg-sale px-2.5 py-1 font-bold text-white">−{off}%</span>}
+        {p.images.length > 1 && (
+          <>
+            <button type="button" class="absolute top-1/2 left-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 shadow sm:grid" @click="go(i - 1)" aria-label="Предыдущее фото"><Icon name="arrow" class="rotate-180" /></button>
+            <button type="button" class="absolute top-1/2 right-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 shadow sm:grid" @click="go(i + 1)" aria-label="Следующее фото"><Icon name="arrow" /></button>
+            <span class="absolute right-4 bottom-4 rounded-full bg-graphite/80 px-3 py-1 text-sm text-white" x-text="`${i + 1} / ${count}`">1 / {p.images.length}</span>
+          </>
+        )}
+      </div>
+      {p.images.length > 1 && (
+        <div class="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {p.images.map((src, i) => (
+            <button type="button" class="size-18 shrink-0 overflow-hidden rounded-xl border-2" :class={`i === ${i} ? 'border-graphite' : 'border-transparent opacity-70 hover:opacity-100'`} @click={`go(${i})`} aria-label={`Фото ${i + 1}`}>
+              <img src={src.endsWith('.jpg') ? src.replace(/\.jpg$/, '-480.webp') : src} alt="" width="72" height="72" loading="lazy" class="size-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+
+    <!-- Инфо -->
+    <div>
+      <p class="eyebrow">{cat.shortName}{p.thickness ? ` · ${p.thickness} мм` : ''}</p>
+      <h1 class="mt-2 text-3xl sm:text-4xl">{p.name}</h1>
+      <p class="mt-2 flex items-center gap-2 font-medium text-ok"><Icon name="check" size={18} />В наличии на складе завода</p>
+
+      {thicknesses.length > 1 && (
+        <div class="mt-6">
+          <p class="text-sm font-semibold text-graphite-700">Толщина</p>
+          <div class="mt-2 flex gap-2">
+            {thicknesses.map((t) => (
+              <a href={`/product/${thickTarget(t).slug}/`} class:list={['chip text-base', t === p.thickness && 'chip-active']} aria-current={t === p.thickness ? 'page' : undefined}>{t} мм</a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div class="mt-6">
+        <p class="text-sm font-semibold text-graphite-700">Цвет: <span class="font-normal">{p.color}</span></p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          {sameThick.map((x) => (
+            <a href={`/product/${x.slug}/`} class:list={['flex items-center gap-2 rounded-xl border-2 p-1.5 pr-3 text-sm font-medium transition-colors', x.slug === p.slug ? 'border-graphite bg-white' : 'border-concrete-200 hover:border-concrete-400']} aria-current={x.slug === p.slug ? 'page' : undefined} title={`${x.model}, ${x.color}`}>
+              <img src={x.images[0].endsWith('.jpg') ? x.images[0].replace(/\.jpg$/, '-480.webp') : x.images[0]} alt="" width="40" height="40" loading="lazy" class="size-10 rounded-lg object-cover" />
+              <span>{x.color}<span class="block text-xs font-normal text-concrete-600">{formatNumber(x.price)} руб.</span></span>
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div class="mt-6 rounded-2xl border border-concrete-200 bg-white p-5">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span class="text-4xl font-bold">{formatNumber(p.price)}</span>
+          <span class="text-lg font-semibold">руб./{p.unit}</span>
+          {p.oldPrice && <s class="text-lg text-concrete-400">{formatNumber(p.oldPrice)} руб.</s>}
+          {off > 0 && <span class="rounded-md bg-sale/10 px-2 py-0.5 text-sm font-bold text-sale">выгода {formatNumber(p.oldPrice! - p.price)} руб./{p.unit}</span>}
+        </div>
+        <p class="mt-1 text-sm text-concrete-600">Цена завода, без посредников. Оплата: {company.payment.methods.join(', ')}.</p>
+        <div class="mt-4 grid gap-2 sm:grid-cols-2">
+          <button type="button" class="btn-accent" @click={`$store.lead.show({ title: 'Заказать: ${p.model}, ${p.color.toLowerCase()}', type: 'order', product: ${JSON.stringify(p.name).replace(/"/g, "'")} })`}>Заказать</button>
+          <a href={`/?product=${p.slug}#calculator`} class="btn-dark"><Icon name="calc" size={20} />Рассчитать с доставкой</a>
+        </div>
+        <a href={phoneLink} class="mt-3 flex items-center justify-center gap-2 font-semibold hover:text-accent-600"><Icon name="phone" size={18} />{company.phone.display}</a>
+      </div>
+
+      <dl class="mt-6 grid grid-cols-2 gap-3 text-sm">
+        {perPallet && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">На поддоне*</dt><dd class="mt-1 text-lg font-bold">≈ {formatNumber(perPallet, perPallet % 1 ? 2 : 0)} {p.unit}</dd></div>}
+        {weight && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Вес*</dt><dd class="mt-1 text-lg font-bold">≈ {weight} кг/{p.unit}</dd></div>}
+        <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Гарантия</dt><dd class="mt-1 text-lg font-bold">{company.warrantyMonths} месяцев</dd></div>
+        <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Производство</dt><dd class="mt-1 text-lg font-bold">12 км от МКАД</dd></div>
+      </dl>
+      <p class="mt-2 text-xs text-concrete-600">* ориентировочно, точную раскладку поддона уточнит менеджер.</p>
+    </div>
+  </section>
+
+  <section class="container-x grid gap-8 pb-12 lg:grid-cols-[1.3fr_1fr]">
+    <div>
+      <h2 class="text-2xl">Описание</h2>
+      <div class="prose-g mt-4 text-lg">
+        {(paras.length ? paras : [cat.intro]).map((t) => <p>{t}</p>)}
+      </div>
+    </div>
+    <div class="grid content-start gap-6">
+      <div class="card p-5">
+        <h2 class="text-2xl">Характеристики</h2>
+        <table class="mt-3 w-full text-left text-[15px]">
+          <tbody>
+            <tr class="border-b border-concrete-100"><th class="py-2.5 pr-4 font-normal text-concrete-600">Цвет</th><td class="py-2.5 font-medium">{p.color}</td></tr>
+            {p.specs.map((s) => <tr class="border-b border-concrete-100 last:border-0"><th class="py-2.5 pr-4 align-top font-normal text-concrete-600">{s.label}</th><td class="py-2.5 font-medium">{s.value}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      <div class="card p-5">
+        <h2 class="flex items-center gap-2 text-xl"><Icon name="shield" class="text-accent-600" />Гарантия и возврат</h2>
+        <ul class="mt-3 grid gap-2 text-[15px] text-concrete-600">
+          <li>• Гарантия производителя — <b class="text-graphite">{company.warrantyMonths} месяцев</b> при соблюдении технологии укладки.</li>
+          <li>• Если обнаружится производственный брак — заменим продукцию или вернём деньги в соответствии с законодательством РБ.</li>
+          <li>• Обмен и возврат товара надлежащего качества — в порядке, установленном Законом РБ «О защите прав потребителей».</li>
+          <li>• Цвет и фактуру можно заранее посмотреть на выставочном стенде на производстве.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="container-x pb-12"><CustomColor /></section>
+
+  {related.length > 0 && (
+    <section class="bg-concrete-100 py-12">
+      <div class="container-x">
+        <h2 class="h2">С этим товаром берут</h2>
+        <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{related.map((x) => <ProductCard p={x} />)}</div>
+      </div>
+    </section>
+  )}
+</Layout>

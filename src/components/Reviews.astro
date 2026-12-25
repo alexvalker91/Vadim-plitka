@@ -1,0 +1,26 @@
+---
+import Icon from './Icon.astro';
+import { reviews } from '../lib/data';
+import { formatDate, pluralize } from '../lib/format';
+---
+<section id="reviews" class="section scroll-mt-16" aria-labelledby="reviews-title">
+  <div class="container-x">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="eyebrow">Отзывы</p>
+        <h2 id="reviews-title" class="h2 mt-2">Что говорят покупатели</h2>
+      </div>
+      <p class="flex items-center gap-2 text-concrete-600"><span class="flex text-accent">{[1,2,3,4,5].map(() => <Icon name="star" size={20} />)}</span> 5,0 · {reviews.length} {pluralize(reviews.length, 'отзыв', 'отзыва', 'отзывов')} на Deal.by</p>
+    </div>
+    <div class="-mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-4">
+      {reviews.map((r) => (
+        <figure class="card flex w-[85%] shrink-0 snap-start flex-col p-5 md:w-auto">
+          <div class="flex text-accent" aria-label={`Оценка ${r.rating} из 5`}>{Array.from({ length: r.rating }).map(() => <Icon name="star" size={18} />)}</div>
+          <p class="mt-3 font-bold">{r.title}</p>
+          <blockquote class="mt-2 flex-1 text-concrete-600">«{r.text}»</blockquote>
+          <figcaption class="mt-4 border-t border-concrete-100 pt-3 text-sm"><b>{r.author}</b> · <time datetime={r.date}>{formatDate(r.date)}</time></figcaption>
+        </figure>
+      ))}
+    </div>
+  </div>
+</section>

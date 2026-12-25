@@ -1,0 +1,21 @@
+{
+  "name": "grait-bet-site",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "fetch-assets": "node scripts/fetch-assets.mjs",
+    "check-links": "node scripts/check-links.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "alpinejs": "^3.17.6",
+    "astro": "^5.18.2",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5"
+  }
+}
