@@ -17,6 +17,21 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
     </div>
 
     <div x-data={init} class="mt-8 grid gap-6 lg:grid-cols-[1fr_420px] lg:items-start">
+      <!-- Режим оплаты -->
+      <div class="grid gap-2 sm:grid-cols-2 lg:col-span-2" role="radiogroup" aria-label="Способ оплаты">
+        <button type="button" role="radio" :aria-checked="pay === 'cash'" @click="pay = 'cash'"
+          class="flex items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors"
+          :class="pay === 'cash' ? 'border-graphite bg-white shadow-sm' : 'border-concrete-200 bg-concrete-50 hover:border-concrete-400'">
+          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-graphite"><Icon name="wallet" size={22} /></span>
+          <span><span class="block font-bold">Оплата картой, наличными, E-POS / QR</span><span class="text-sm text-concrete-600">Цены со скидкой · поддоны и доставка</span></span>
+        </button>
+        <button type="button" role="radio" :aria-checked="pay === 'halva'" @click="pay = 'halva'"
+          class="flex items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors"
+          :class="pay === 'halva' ? 'border-[#e30613] bg-white shadow-sm' : 'border-concrete-200 bg-concrete-50 hover:border-concrete-400'">
+          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e30613] text-xl font-black text-white">Х</span>
+          <span><span class="block font-bold">Рассрочка по карте «Халва»</span><span class="text-sm text-concrete-600">{company.halvaMinMonths}–{company.halvaMaxMonths} месяцев · полная цена без скидки</span></span>
+        </button>
+      </div>
       <div class="card grid min-w-0 gap-7 p-4 sm:p-7">
         <!-- 1. Плитка -->
         <fieldset class="min-w-0">
@@ -35,7 +50,8 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
               </button>
             </template>
           </div>
-          <p class="mt-2 text-sm text-concrete-600">Цена: <b class="text-graphite" x-text="fmt(tile.price) + ' руб./м²'"></b> <span class="text-xs">с НДС</span> <s class="ml-1 text-concrete-400" x-show="tile.oldPrice" x-text="tile.oldPrice && fmt(tile.oldPrice)"></s>
+          <p class="mt-2 text-sm text-concrete-600">Цена: <b class="text-graphite" x-text="fmt(unit(tile)) + ' руб./м²'"></b> <span class="text-xs">с НДС</span> <s class="ml-1 text-concrete-400" x-show="pay === 'cash' && tile.oldPrice" x-text="tile.oldPrice && fmt(tile.oldPrice)"></s>
+            <span x-show="pay === 'halva' && tile.oldPrice" x-cloak class="text-xs text-[#e30613]">(в рассрочку — без скидки)</span>
             · ряд <span x-text="fmt(tile.sqmPerRow)"></span> м², <span x-text="tile.rowsPerPallet"></span> рядов на поддоне</p>
         </fieldset>
 
@@ -88,7 +104,7 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
               <p class="text-sm font-semibold">Тротуарный БРТ 100.200.8</p>
               <div class="mt-2 grid grid-cols-[1fr_6.5rem] gap-2">
                 <select x-model="curbT.slug" class="input min-w-0 py-2" aria-label="Цвет тротуарного борта">
-                  <template x-for="c in curbsT" :key="c.slug"><option :value="c.slug" :selected="c.slug === curbT.slug" x-text="`${c.color} — ${fmt(c.price)} руб.`"></option></template>
+                  <template x-for="c in curbsT" :key="c.slug"><option :value="c.slug" :selected="c.slug === curbT.slug" x-text="`${c.color} — ${fmt(unit(c))} руб.`"></option></template>
                 </select>
                 <label class="relative"><span class="sr-only">Погонные метры</span>
                   <input type="number" inputmode="decimal" min="0" x-model="curbT.m" class="input pr-9" placeholder="0" />
@@ -99,7 +115,7 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
               <p class="text-sm font-semibold">Дорожный БР 100.300.15</p>
               <div class="mt-2 grid grid-cols-[1fr_6.5rem] gap-2">
                 <select x-model="curbD.slug" class="input min-w-0 py-2" aria-label="Цвет дорожного борта">
-                  <template x-for="c in curbsD" :key="c.slug"><option :value="c.slug" :selected="c.slug === curbD.slug" x-text="`${c.color} — ${fmt(c.price)} руб.`"></option></template>
+                  <template x-for="c in curbsD" :key="c.slug"><option :value="c.slug" :selected="c.slug === curbD.slug" x-text="`${c.color} — ${fmt(unit(c))} руб.`"></option></template>
                 </select>
                 <label class="relative"><span class="sr-only">Погонные метры</span>
                   <input type="number" inputmode="decimal" min="0" x-model="curbD.m" class="input pr-9" placeholder="0" />
@@ -129,27 +145,28 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
 
       <!-- Итог -->
       <aside class="min-w-0 rounded-2xl bg-graphite p-5 text-white sm:p-7 lg:sticky lg:top-28" aria-live="polite">
-        <p class="text-sm font-semibold tracking-wider text-concrete-400 uppercase">Ваша смета</p>
+        <p class="flex items-center justify-between gap-2 text-sm font-semibold tracking-wider text-concrete-400 uppercase">Ваша смета
+          <span class="rounded-full px-2.5 py-0.5 text-[11px] tracking-normal normal-case" :class="pay === 'halva' ? 'bg-[#e30613] text-white' : 'bg-white/10 text-concrete-200'" x-text="pay === 'halva' ? `«Халва», ${months} мес.` : 'Карта / наличные / QR'"></span></p>
         <ul class="mt-4 grid gap-3 text-sm">
           <template x-for="l in lines" :key="l.p.slug">
             <li class="flex justify-between gap-3 border-b border-white/10 pb-3">
               <span><span class="font-semibold" x-text="l.p.model + ', ' + l.p.color.toLowerCase()"></span><br />
-                <span class="text-concrete-400" x-text="l.rows ? `${l.rows} ${pl(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.p.price)} руб.` : `${l.q} шт. × ${fmt(l.p.price)} руб.`"></span></span>
+                <span class="text-concrete-400" x-text="l.rows ? `${l.rows} ${pl(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.unit)} руб.` : `${l.q} шт. × ${fmt(l.unit)} руб.`"></span></span>
               <span class="shrink-0 font-semibold" x-text="money(l.sum)"></span>
             </li>
           </template>
           <li x-show="!lines.length" class="text-concrete-400">Укажите площадь или метры борта</li>
         </ul>
         <div class="mt-4 flex items-end justify-between gap-3">
-          <span class="text-concrete-200">Продукция<br /><span class="text-xs text-concrete-400">цена с НДС</span></span>
-          <span class="text-3xl font-bold text-accent sm:text-4xl" x-text="money(total)">0,00 руб.</span>
+          <span class="text-concrete-200">Продукция<br /><span class="text-xs text-concrete-400" x-text="pay === 'halva' ? 'полная цена с НДС' : 'цена с НДС'">цена с НДС</span></span>
+          <span class="text-3xl font-bold whitespace-nowrap text-accent sm:text-4xl" x-text="money(total)">0,00 руб.</span>
         </div>
         <p x-show="saving > 0" class="mt-1 text-right text-sm text-concrete-400">Экономия по акции: <b class="text-white" x-text="money(saving)"></b></p>
 
         <div class="mt-4 rounded-xl border border-white/15 p-3">
           <div class="flex items-center justify-between gap-3">
             <span class="text-sm">Залог за поддоны <span class="text-concrete-400" x-text="`(${pallets} × ${terms.palletDeposit} руб.)`"></span></span>
-            <b x-text="money(deposit)"></b>
+            <b class="whitespace-nowrap" x-text="money(deposit)"></b>
           </div>
           <p class="mt-1.5 text-xs leading-relaxed text-concrete-400">Залоговая стоимость поддонов ({company.palletSize}): {company.palletDepositByn} руб./шт. Возвращается при возврате целых поддонов на склад не позднее {company.palletReturnDays} календарных дней.</p>
         </div>
@@ -161,10 +178,25 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
         <p class="mt-3 flex items-start gap-2 text-sm text-concrete-200"><Icon name="truck" size={18} class="mt-0.5 shrink-0 text-accent" />
           <span><span x-text="methodObj.short"></span><span x-show="truck" x-text="': ' + truck"></span>. Доставку рассчитает менеджер.</span></p>
 
-        <a href="/rassrochka-i-oplata/" class="mt-4 flex items-center gap-3 rounded-xl bg-[#e30613]/90 p-3 hover:bg-[#e30613]" x-show="total > 0">
-          <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-white text-lg font-black text-[#e30613]">Х</span>
-          <span class="text-sm leading-snug">Рассрочка по «Халве»: <b class="text-base" x-text="`≈ ${money(halvaMonthly)}/мес.`"></b><br /><span class="text-white/80" x-text="`${terms.halvaMonths} мес. без переплат — подробнее`"></span></span>
-        </a>
+        <!-- Рассрочка «Халва» -->
+        <div x-show="pay === 'halva'" x-cloak class="mt-4 rounded-xl bg-[#e30613] p-4">
+          <p class="text-sm font-semibold">Срок рассрочки</p>
+          <div class="mt-2 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Срок рассрочки, месяцев">
+            <template x-for="m in monthsList" :key="m">
+              <button type="button" role="radio" :aria-checked="months === m" @click="months = m" class="rounded-lg py-2 text-center font-bold transition-colors" :class="months === m ? 'bg-white text-[#e30613]' : 'bg-white/15 hover:bg-white/25'">
+                <span x-text="m"></span><span class="block text-[11px] font-medium">мес.</span>
+              </button>
+            </template>
+          </div>
+          <p class="mt-3 flex items-end justify-between gap-2"><span class="text-sm text-white/85">Ежемесячно</span><b class="text-2xl" x-text="`≈ ${money(halvaMonthly)}`"></b></p>
+          <p class="mt-2 text-xs leading-relaxed text-white/85">В рассрочку продукция считается по полной цене — акционные скидки не применяются.
+            <span x-show="cashTotal < total" x-text="`При оплате картой, наличными или по QR та же партия — ${money(cashTotal)}`"></span></p>
+          <a href="/rassrochka-i-oplata/" class="mt-2 inline-block text-xs font-semibold underline">Как оформить по «Халве»</a>
+        </div>
+        <button type="button" x-show="pay === 'cash' && total > 0" @click="pay = 'halva'" class="mt-4 flex w-full items-center gap-3 rounded-xl border border-[#e30613]/60 p-3 text-left hover:bg-[#e30613]/10">
+          <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-[#e30613] font-black">Х</span>
+          <span class="text-sm">Хотите частями? <b>Рассрочка «Халва» на {company.halvaMinMonths}–{company.halvaMaxMonths} мес.</b><br /><span class="text-concrete-400">Пересчитать по полной цене без скидки</span></span>
+        </button>
 
         <form class="mt-5 grid gap-2 border-t border-white/10 pt-5" @submit.prevent="send" x-show="status !== 'ok'" novalidate>
           <p class="font-semibold">Отправить полный расчёт менеджеру</p>

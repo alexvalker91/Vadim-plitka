@@ -35,6 +35,15 @@ export const descriptionParas = (p: Product) =>
 /** м² (плитка) или шт./пог. м (борт) на одном поддоне 120×80 */
 export const perPallet = (p: Product) =>
   p.sqmPerRow && p.rowsPerPallet ? Math.round(p.sqmPerRow * p.rowsPerPallet * 100) / 100 : p.pcsPerPallet ?? null;
+/** Цена в рассрочку «Халва» — полная, без акционной скидки */
+export const halvaPrice = (p: Product) => p.oldPrice ?? p.price;
+/** Пример для блоков рассрочки: 100 м² самой доступной плитки по полной цене */
+export const halvaExample = () => {
+  const tile = products.filter((p) => p.unit === 'м²').reduce((a, b) => (b.price < a.price ? b : a));
+  const total = Math.round(100 * halvaPrice(tile) * 100) / 100;
+  const per = (m: number) => Math.round((total / m) * 100) / 100;
+  return { tile, total, min: company.halvaMinMonths, max: company.halvaMaxMonths, perMin: per(company.halvaMinMonths), perMax: per(company.halvaMaxMonths) };
+};
 export const isTile = (p: Product) => categoryById(p.category).type === 'tile';
 
 /** Данные для калькулятора и каталога на клиенте (без длинных описаний). */
@@ -50,7 +59,8 @@ export const clientProducts = () =>
 /** Константы завода для клиента (калькулятор). */
 export const clientTerms = () => ({
   palletDeposit: company.palletDepositByn, palletSize: company.palletSize,
-  palletReturnDays: company.palletReturnDays, halvaMonths: company.halvaMonths,
+  palletReturnDays: company.palletReturnDays,
+  halvaMin: company.halvaMinMonths, halvaMax: company.halvaMaxMonths, halvaDefault: company.halvaDefaultMonths,
 });
 
 /** Ссылки на отзывы: если владелец не вписал прямую ссылку — поиск по картам. */

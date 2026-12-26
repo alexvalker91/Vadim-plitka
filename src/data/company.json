@@ -105,8 +105,10 @@
   "palletDepositByn": 17,
   "palletSize": "120×80 см",
   "palletReturnDays": 60,
-  "_halvaNote": "Срок рассрочки по карте «Халва» в месяцах — по нему калькулятор считает ориентировочный ежемесячный платёж (сумма ÷ месяцы).",
-  "halvaMonths": 3,
+  "_halvaNote": "Рассрочка по карте «Халва»: клиент выбирает срок от halvaMinMonths до halvaMaxMonths месяцев (halvaDefaultMonths — выбран по умолчанию). В рассрочку товар считается по ПОЛНОЙ цене без акционной скидки (oldPrice из products.json, если она есть).",
+  "halvaMinMonths": 4,
+  "halvaMaxMonths": 7,
+  "halvaDefaultMonths": 4,
   "topBar": [
     "Цены указаны с НДС",
     "Отгрузка плитки кратно полному ряду",

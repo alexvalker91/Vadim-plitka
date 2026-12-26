@@ -9,8 +9,8 @@ type ClientProduct = {
 type Area = { slug: string; name: string; distanceKm: number };
 type Truck = { maxTons: number; name: string };
 type Method = { id: string; short: string; trucks: Truck[] };
-type Terms = { palletDeposit: number; palletSize: string; palletReturnDays: number; halvaMonths: number };
-type Line = { p: ClientProduct; q: number; sum: number; old: number; pallets: number; kg: number; rows?: number };
+type Terms = { palletDeposit: number; palletSize: string; palletReturnDays: number; halvaMin: number; halvaMax: number; halvaDefault: number };
+type Line = { p: ClientProduct; q: number; unit: number; sum: number; old: number; pallets: number; kg: number; rows?: number };
 const plural = (n: number, one: string, few: string, many: string) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
@@ -119,7 +119,10 @@ document.addEventListener('alpine:init', () => {
    * Плитка отгружается КРАТНО ПОЛНОМУ РЯДУ на поддоне 120×80:
    *   rows = ceil(targetSqm / sqmPerRow), shippedSqm = rows × sqmPerRow,
    *   pallets = ceil(rows / rowsPerPallet). Борт — целыми штуками (1 шт = 1 пог. м).
-   * Залог за поддон и срок рассрочки — из company.json. */
+   * Два режима оплаты:
+   *   cash  — карта / наличные / E-POS / QR: цена со скидкой (price);
+   *   halva — рассрочка «Халва» 4–7 мес.: ПОЛНАЯ цена без скидки (oldPrice, если есть), платёж = итог ÷ срок.
+   * Залог за поддон и сроки рассрочки — из company.json. */
   Alpine.data('calculator', (products: ClientProduct[], areas: Area[], methods: Method[], terms: Terms) => {
     const tiles = products.filter((p) => p.type === 'tile');
     const models = [...new Set(tiles.map((p) => p.model))];
@@ -136,6 +139,11 @@ document.addEventListener('alpine:init', () => {
       curbT: { slug: curbsOf('bort-trotuarnyj')[0]?.slug, m: 0 as number | string },
       curbD: { slug: curbsOf('bort-dorozhnyj')[0]?.slug, m: 0 as number | string },
       method: 'manipulator',
+      pay: 'cash' as 'cash' | 'halva',
+      months: terms.halvaDefault,
+      get monthsList() { const a: number[] = []; for (let m = terms.halvaMin; m <= terms.halvaMax; m++) a.push(m); return a; },
+      /** Цена за единицу в выбранном режиме оплаты */
+      unit(p: ClientProduct) { return this.pay === 'halva' && p.oldPrice ? p.oldPrice : p.price; },
       town: areas[0]?.slug || '',
       phone: '', name: '', website: '', ts: Date.now(),
       status: 'idle' as 'idle' | 'sending' | 'ok' | 'error', error: '',
@@ -167,8 +175,8 @@ document.addEventListener('alpine:init', () => {
         const p = this.tile;
         if (!p || !this.rows) return null;
         return {
-          p, q: this.shippedSqm, rows: this.rows,
-          sum: r2(this.shippedSqm * p.price), old: p.oldPrice ? r2(this.shippedSqm * p.oldPrice) : 0,
+          p, q: this.shippedSqm, rows: this.rows, unit: this.unit(p),
+          sum: r2(this.shippedSqm * this.unit(p)), old: p.oldPrice ? r2(this.shippedSqm * p.oldPrice) : 0,
           pallets: p.rowsPerPallet ? Math.ceil(this.rows / p.rowsPerPallet) : 0,
           kg: (p.weight || 0) * this.shippedSqm,
         };
@@ -178,7 +186,7 @@ document.addEventListener('alpine:init', () => {
         const pcs = Math.ceil(this.num(m) - 1e-9);
         if (!p || !pcs) return null;
         return {
-          p, q: pcs, sum: r2(pcs * p.price), old: p.oldPrice ? r2(pcs * p.oldPrice) : 0,
+          p, q: pcs, unit: this.unit(p), sum: r2(pcs * this.unit(p)), old: p.oldPrice ? r2(pcs * p.oldPrice) : 0,
           pallets: p.pcsPerPallet ? Math.ceil(pcs / p.pcsPerPallet) : 0, kg: (p.weight || 0) * pcs,
         };
       },
@@ -186,11 +194,15 @@ document.addEventListener('alpine:init', () => {
         return [this.tileLine(), this.curbLine(this.curbT.slug, this.curbT.m), this.curbLine(this.curbD.slug, this.curbD.m)].filter(Boolean) as Line[];
       },
       get total() { return r2(this.lines.reduce((s, l) => s + l.sum, 0)); },
-      get saving() { return r2(this.lines.reduce((s, l) => s + (l.old ? l.old - l.sum : 0), 0)); },
+      /** Экономия по акции — только при оплате картой/наличными/QR */
+      get saving() { return this.pay === 'halva' ? 0 : r2(this.lines.reduce((s, l) => s + (l.old ? l.old - l.sum : 0), 0)); },
+      /** Сколько стоила бы та же партия при оплате картой/наличными (для подсказки в режиме «Халвы») */
+      get cashTotal() { return r2(this.lines.reduce((s, l) => s + r2(l.q * l.p.price), 0)); },
       get pallets() { return this.lines.reduce((s, l) => s + l.pallets, 0); },
       get deposit() { return this.pallets * terms.palletDeposit; },
       get tons() { return this.lines.reduce((s, l) => s + l.kg, 0) / 1000; },
-      get halvaMonthly() { return terms.halvaMonths ? r2(this.total / terms.halvaMonths) : 0; },
+      get halvaMonthly() { return this.months ? r2(this.total / this.months) : 0; },
+      get payLabel() { return this.pay === 'halva' ? `Рассрочка по карте «Халва» на ${this.months} мес. (цены без учёта скидки)` : 'Карта / наличные / E-POS / QR-код'; },
       get methodObj() { return methods.find((m) => m.id === this.method)!; },
       get truck() {
         const t = this.tons, trucks = this.methodObj.trucks;
@@ -205,9 +217,10 @@ document.addEventListener('alpine:init', () => {
       fmt, money, pl: plural,
       get summary() {
         const rows = this.lines.map((l) => l.rows
-          ? `• ${l.p.name}: ${l.rows} ${plural(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.p.price)} = ${money(l.sum)}`
-          : `• ${l.p.name}: ${l.q} шт. (пог. м) × ${fmt(l.p.price)} = ${money(l.sum)}`);
+          ? `• ${l.p.name}: ${l.rows} ${plural(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.unit)} = ${money(l.sum)}`
+          : `• ${l.p.name}: ${l.q} шт. (пог. м) × ${fmt(l.unit)} = ${money(l.sum)}`);
         return [
+          `Оплата: ${this.payLabel}`,
           this.mode === 'dims' ? `Площадка: ${fmt(this.num(this.length), 1)} × ${fmt(this.num(this.width), 1)} м = ${fmt(this.baseSqm)} м², периметр ${fmt(this.perimeter, 1)} м` : `Площадь: ${fmt(this.baseSqm)} м²`,
           this.reserve ? '(с запасом +5% на подрезку)' : '',
           ...rows,
@@ -216,7 +229,7 @@ document.addEventListener('alpine:init', () => {
           `Вес партии: ~${fmt(this.tons, 1)} т`,
           `Получение: ${this.methodObj.short}${this.truck ? ' — ' + this.truck : ''}`,
           this.method !== 'pickup' && this.townName ? `Куда: ${this.townName}` : '',
-          `Халва: ~${money(this.halvaMonthly)}/мес. × ${terms.halvaMonths} мес.`,
+          this.pay === 'halva' ? `Платёж по «Халве»: ~${money(this.halvaMonthly)}/мес. × ${this.months} мес.` : '',
         ].filter(Boolean).join('\n');
       },
       onPhone(e: Event) { this.phone = maskPhone((e.target as HTMLInputElement).value); },
@@ -241,6 +254,9 @@ document.addEventListener('alpine:init', () => {
         const qs = new URLSearchParams(location.search);
         const pre = qs.get('product');
         if (pre) this.select(pre);
+        if (qs.get('pay') === 'halva') this.pay = 'halva';
+        const m = Number(qs.get('months'));
+        if (m >= terms.halvaMin && m <= terms.halvaMax) this.months = m;
         const town = qs.get('town');
         if (town && areas.some((a) => a.slug === town)) this.town = town;
         window.addEventListener('calc:select', (e: Event) => {

@@ -3,13 +3,12 @@ import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
 import Picture from '../components/Picture.astro';
 import LeadForm from '../components/LeadForm.astro';
-import { company, phoneLink, products, minPrice } from '../lib/data';
-import { formatPrice, pluralize } from '../lib/format';
-const m = company.halvaMonths;
-const mWord = pluralize(m, 'месяц', 'месяца', 'месяцев');
-const ex = 100 * minPrice(products.filter((p) => p.unit === 'м²'));
+import { company, phoneLink, halvaExample } from '../lib/data';
+import { formatPrice, formatNumber } from '../lib/format';
+const ex = halvaExample();
+const term = `от ${ex.min} до ${ex.max} месяцев`;
 const faq = [
-  { q: 'Можно ли купить тротуарную плитку в рассрочку?', a: `Да, по карте рассрочки «Халва»: оплачиваете покупку картой, а банку возвращаете частями — ориентировочно ${m} ${mWord} без переплат. Точный срок рассрочки уточняйте у менеджера при заказе.` },
+  { q: 'Можно ли купить тротуарную плитку в рассрочку?', a: `Да, по карте рассрочки «Халва»: оплачиваете покупку картой, а банку возвращаете частями — срок ${term}. В рассрочку продукция продаётся по полной цене: акционные скидки не применяются.` },
   { q: 'Цены указаны с НДС?', a: `Да, все цены на сайте указаны с НДС (${company.vatRatePercent}%). Для юрлиц и ИП выставляем счёт и предоставляем полный пакет документов.` },
   { q: 'Как оплатить дистанционно?', a: 'По QR-коду E-POS / ЕРИП: отсканируйте код в мобильном банкинге любого банка РБ и подтвердите платёж — это занимает около 15 секунд. Удобно оплатить перед выездом машины.' },
   { q: 'Какие документы получит организация?', a: 'Счёт-фактуру, ТТН/ТН и паспорт качества на партию продукции.' },
@@ -23,7 +22,7 @@ const ways = [
 ];
 ---
 <Layout title={`Рассрочка «Халва» и оплата тротуарной плитки — касса, QR-код, безнал с НДС | Grait-Bet`}
-  description={`Купите тротуарную плитку и бордюры в рассрочку по карте «Халва» — ${m} ${mWord} без переплат. Оплата по кассе наличными и картами, по QR-коду E-POS/ЕРИП, безнал с НДС для юрлиц и ИП.`}
+  description={`Купите тротуарную плитку и бордюры в рассрочку по карте «Халва» — ${term}. Оплата по кассе наличными и картами, по QR-коду E-POS/ЕРИП, безнал с НДС для юрлиц и ИП.`}
   crumbs={[{ name: 'Рассрочка и оплата', href: '/rassrochka-i-oplata/' }]} schema={faqSchema}>
   <section class="container-x py-8">
     <h1 class="text-3xl sm:text-4xl">Рассрочка по карте «Халва» и способы оплаты</h1>
@@ -32,8 +31,8 @@ const ways = [
     <div class="mt-8 grid overflow-hidden rounded-3xl bg-[#e30613] text-white lg:grid-cols-[1.3fr_1fr]">
       <div class="p-6 sm:p-10">
         <span class="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-sm font-bold text-[#e30613]">Партнёр «Халвы»</span>
-        <h2 class="h2 mt-4">Плитка и борт сейчас — оплата частями без переплат</h2>
-        <p class="mt-3 text-lg text-white/90">Оплатите покупку картой рассрочки «Халва», а банку возвращайте равными частями — {m} {mWord} без процентов. Зафиксируйте цену и начните укладку, не откладывая из‑за бюджета.</p>
+        <h2 class="h2 mt-4">Плитка и борт сейчас — оплата частями от {ex.min} до {ex.max} месяцев</h2>
+        <p class="mt-3 text-lg text-white/90">Оплатите покупку картой рассрочки «Халва», а банку возвращайте равными частями — {term}. В рассрочку действует полная цена товара, без акционной скидки. Зафиксируйте цену и начните укладку, не откладывая из‑за бюджета.</p>
         <h3 class="mt-6 text-xl">Как оформить заказ по «Халве»</h3>
         <ol class="mt-3 grid gap-2">
           {['Рассчитайте партию в калькуляторе или позвоните менеджеру.', 'Скажите, что будете оплачивать картой «Халва».', 'Оплатите картой через терминал на кассе завода — получите кассовый чек.', 'Заберите продукцию или дождитесь доставки.'].map((t, i) => (
@@ -42,10 +41,12 @@ const ways = [
         </ol>
       </div>
       <div class="flex flex-col justify-center gap-3 bg-black/15 p-6 sm:p-10">
-        <p class="text-white/80">Пример: 100 м² плитки за {formatPrice(ex)}</p>
-        <p class="text-5xl font-bold">≈ {formatPrice(Math.round((ex / m) * 100) / 100)}<span class="text-xl font-medium">/мес.</span></p>
-        <p class="text-white/85">× {m} мес. Точный срок рассрочки уточняйте у менеджера.</p>
-        <a href="/#calculator" class="btn mt-2 bg-white text-[#e30613] hover:bg-white/90"><Icon name="calc" size={20} />Рассчитать свою партию</a>
+        <p class="text-white/80">Пример: 100 м² «{ex.tile.model}» по полной цене {formatNumber(ex.tile.oldPrice ?? ex.tile.price)} руб./м² = {formatPrice(ex.total)}</p>
+        <p class="text-5xl font-bold">от {formatPrice(ex.perMax)}<span class="text-xl font-medium">/мес.</span></p>
+        <ul class="grid grid-cols-2 gap-2 text-sm">
+          {Array.from({ length: ex.max - ex.min + 1 }, (_, i) => ex.min + i).map((mm) => <li class="rounded-lg bg-white/10 px-3 py-2"><b>{mm} мес.</b> — {formatPrice(Math.round((ex.total / mm) * 100) / 100)}</li>)}
+        </ul>
+        <a href="/?pay=halva#calculator" class="btn mt-2 bg-white text-[#e30613] hover:bg-white/90"><Icon name="calc" size={20} />Рассчитать свою партию</a>
       </div>
     </div>
 
