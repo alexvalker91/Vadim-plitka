@@ -1,5 +1,6 @@
 ---
 import ProductCard from './ProductCard.astro';
+import TermsChips from './TermsChips.astro';
 import { categoryById, type Product } from '../lib/data';
 interface Props { items: Product[]; tabs?: boolean; initial?: string }
 const { items, tabs = true, initial = 'all' } = Astro.props;
@@ -40,7 +41,8 @@ const thicknesses = [...new Set(items.map((p) => p.thickness).filter(Boolean))].
       )}
     </div>
   </div>
-  <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+  <TermsChips class="mt-4" />
+  <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {items.map((p, i) => (
       <div data-group={groupOf(p)} data-color={p.color} data-thick={p.thickness ? String(p.thickness) : ''} x-show="match($el.dataset)" class="flex">
         <div class="flex w-full flex-col [&>article]:flex-1"><ProductCard p={p} priority={i < 2} /></div>

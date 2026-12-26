@@ -1,0 +1,44 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import Picture from '../components/Picture.astro';
+import LeadForm from '../components/LeadForm.astro';
+import { company, phoneLink } from '../lib/data';
+const offers = [
+  { icon: 'ruler', t: 'Точная геометрия вибропресса', d: 'Ровные грани и одинаковые размеры по всей партии — меньше подрезки и брака на объекте, быстрее темп укладки.' },
+  { icon: 'wallet', t: 'Цены с НДС и безнал', d: `Работаем с юрлицами и ИП по безналичному расчёту с НДС (${company.vatRatePercent}%). Счёт-фактура, ТТН/ТН и паспорт качества на партию.` },
+  { icon: 'layers', t: 'Поэтапная отгрузка под темп работ', d: `Мощность линии — до ${company.productionCapacitySqmPerDay} м² в сутки. Резервируем объём и отгружаем частями, когда бригада готова.` },
+  { icon: 'truck', t: 'Механическая загрузка длинномеров', d: 'Бесплатно грузим погрузчиком седельные тягачи, шаланды и бортовые машины на заводе — экономия на доставке крупных партий.' },
+  { icon: 'eye', t: 'Выставочный стенд для заказчика', d: 'Привозите заказчика в д. Комсомолец согласовать цвет и форму вживую — образцы всех цветов на стенде.' },
+  { icon: 'palette', t: 'Цвет под проект', d: 'Изготовим плитку в нужном оттенке под фасад или проект благоустройства — пигмент вводится в массу бетона.' },
+];
+---
+<Layout title="Прорабам, укладчикам и юрлицам — плитка от завода с НДС, поэтапная отгрузка | Grait-Bet"
+  description={`Условия для бригад укладчиков, строительных компаний и юрлиц: цены с НДС, безнал, поэтапная отгрузка (до ${company.productionCapacitySqmPerDay} м²/сутки), механическая загрузка длинномеров, стенд с образцами в д. Комсомолец.`}
+  crumbs={[{ name: 'Партнёрам', href: '/partneram/' }]}>
+  <section class="container-x grid gap-8 py-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+    <div>
+      <p class="eyebrow">Партнёрам</p>
+      <h1 class="mt-2 text-3xl sm:text-4xl">Прорабам, укладчикам и юрлицам</h1>
+      <p class="mt-4 text-lg text-concrete-600">Работайте напрямую с заводом-производителем: стабильное качество партии, понятные цены с НДС и отгрузка под график вашего объекта.</p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <a href={phoneLink} class="btn-accent"><Icon name="phone" size={20} />{company.phone.display}</a>
+        <a href="/price/" class="btn-light">Прайс-лист с НДС</a>
+      </div>
+    </div>
+    <Picture src="/images/site/yard.jpg" alt="Склад готовой продукции завода Grait-Bet" widths={[800, 1600]} sizes="(min-width:1024px) 40vw, 100vw" loading="eager" imgClass="aspect-[4/3] w-full rounded-3xl object-cover" width={1600} height={1200} />
+  </section>
+  <section class="container-x pb-12">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {offers.map((o) => <div class="card p-5"><Icon name={o.icon} size={30} class="text-accent-600" /><h2 class="mt-3 text-xl">{o.t}</h2><p class="mt-2 text-concrete-600">{o.d}</p></div>)}
+    </div>
+    <div class="mt-10 grid gap-6 rounded-3xl bg-graphite p-6 text-white sm:p-10 lg:grid-cols-2 lg:items-center">
+      <div>
+        <h2 class="h2">Запросите условия для объекта</h2>
+        <p class="mt-3 text-concrete-200">Опишите объект: площадь, толщину, цвета, график укладки и реквизиты организации — подготовим коммерческое предложение.</p>
+        <p class="mt-4 text-sm text-concrete-400">{company.legal.footerText}</p>
+      </div>
+      <div class="rounded-2xl bg-white p-5 text-graphite"><LeadForm type="question" product="Партнёрство / объект" button="Получить предложение" /></div>
+    </div>
+  </section>
+</Layout>

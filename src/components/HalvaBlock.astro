@@ -1,0 +1,27 @@
+---
+import Icon from './Icon.astro';
+import { company, products, minPrice } from '../lib/data';
+import { formatPrice, pluralize } from '../lib/format';
+const example = 100 * minPrice(products.filter((p) => p.unit === 'м²'));
+---
+<section class="section" aria-labelledby="halva-title">
+  <div class="container-x">
+    <div class="grid overflow-hidden rounded-3xl bg-white ring-1 ring-concrete-200 lg:grid-cols-[1.2fr_1fr]">
+      <div class="p-6 sm:p-10">
+        <p class="eyebrow">Оплата</p>
+        <h2 id="halva-title" class="h2 mt-2">Удобная оплата и рассрочка по карте «Халва»</h2>
+        <p class="mt-3 text-lg text-concrete-600">Покупайте плитку и борт сейчас, а платите частями — {company.halvaMonths} {pluralize(company.halvaMonths, 'месяц', 'месяца', 'месяцев')} без переплат по карте рассрочки «Халва». Официальный расчёт по кассе с чеком, оплата по QR-коду и безнал с НДС для юрлиц.</p>
+        <ul class="mt-5 grid gap-2 sm:grid-cols-2">
+          {company.payment.methods.map((m) => <li class="flex items-start gap-2"><Icon name="check" size={20} class="mt-0.5 shrink-0 text-ok" />{m}</li>)}
+        </ul>
+        <a href="/rassrochka-i-oplata/" class="btn-dark mt-6">Подробнее об оплате и рассрочке <Icon name="arrow" size={18} /></a>
+      </div>
+      <div class="flex flex-col justify-center gap-4 bg-[#e30613] p-6 text-white sm:p-10">
+        <span class="grid size-14 place-items-center rounded-2xl bg-white text-3xl font-black text-[#e30613]" aria-hidden="true">Х</span>
+        <p class="text-sm text-white/80">Пример: 100 м² плитки за {formatPrice(example)}</p>
+        <p class="text-4xl font-bold">≈ {formatPrice(Math.round((example / company.halvaMonths) * 100) / 100)}<span class="text-xl font-medium">/мес.</span></p>
+        <p class="text-white/85">{company.halvaMonths} {pluralize(company.halvaMonths, 'платёж', 'платежа', 'платежей')} без процентов и переплат. Точный срок рассрочки уточняйте у менеджера при заказе.</p>
+      </div>
+    </div>
+  </div>
+</section>

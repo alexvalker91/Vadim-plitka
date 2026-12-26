@@ -1,0 +1,71 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import TermsChips from '../../components/TermsChips.astro';
+import LeadForm from '../../components/LeadForm.astro';
+import { delivery, company, products, categories, productsIn, phoneLink, absUrl, minPrice } from '../../lib/data';
+import { formatNumber } from '../../lib/format';
+
+type Area = (typeof delivery.areas)[number];
+export function getStaticPaths() {
+  return delivery.areas.map((a) => ({ params: { slug: a.slug }, props: { a } }));
+}
+const { a } = Astro.props as { a: Area };
+const hits = categories.map((c) => productsIn(c.id).reduce((m, p) => (p.price < m.price ? p : m)));
+const from = formatNumber(minPrice(products.filter((p) => p.unit === 'м²')));
+const dist = a.slug === 'minsk' ? `${a.distanceKm} км до МКАД` : `≈ ${a.distanceKm} км от завода`;
+const others = delivery.areas.filter((x) => x.slug !== a.slug);
+const methods = delivery.methods.filter((m) => m.id !== 'pickup');
+const schema = {
+  '@context': 'https://schema.org', '@type': 'Service',
+  name: `Доставка тротуарной плитки и бордюров ${a.inName}`,
+  serviceType: 'Доставка строительных материалов',
+  provider: { '@id': absUrl('/#organization') },
+  areaServed: { '@type': 'Place', name: a.name },
+  url: absUrl(`/delivery/${a.slug}/`),
+};
+---
+<Layout title={`Тротуарная плитка с доставкой ${a.inName} — от ${from} руб./м² с НДС | Grait-Bet`}
+  description={`Тротуарная плитка и бордюры с доставкой ${a.inName} от производителя: ${dist}. Манипулятор с выгрузкой или бортовой тягач, цены завода с НДС, рассрочка «Халва».`}
+  crumbs={[{ name: 'Доставка', href: '/delivery/' }, { name: a.name, href: `/delivery/${a.slug}/` }]} schema={schema}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Тротуарная плитка и бордюры с доставкой {a.inName} от производителя</h1>
+    <p class="mt-3 inline-flex items-center gap-2 rounded-full bg-accent-50 px-3 py-1 font-semibold text-accent-600"><Icon name="pin" size={18} />{dist} · д. Комсомолец, Юзуфовский с/с</p>
+    <p class="mt-4 max-w-3xl text-lg text-concrete-600">{a.text} {a.tip}</p>
+    <TermsChips class="mt-4" />
+
+    <h2 class="h2 mt-10">Как привезём {a.inName}</h2>
+    <div class="mt-6 grid gap-4 md:grid-cols-2">
+      {methods.map((m) => (
+        <div class="card p-5">
+          <Icon name={m.id === 'manipulator' ? 'truck' : 'box'} size={28} class="text-accent-600" />
+          <h3 class="mt-3 text-xl">{m.title}</h3>
+          <p class="text-sm font-semibold text-accent-600">{m.tonnage}</p>
+          <p class="mt-2 text-concrete-600">{m.text}</p>
+        </div>
+      ))}
+    </div>
+    <p class="mt-4 text-concrete-600">Стоимость доставки {a.inName} рассчитывается менеджером отдельно под ваш тоннаж и адрес — без наценки завода на логистику. Можно и забрать самостоятельно: склад в {company.distanceFromMinskKm} км от МКАД.</p>
+
+    <h2 class="h2 mt-12">Хиты продаж — цены с НДС</h2>
+    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{hits.map((p) => <ProductCard p={p} />)}</div>
+
+    <div class="mt-10 grid gap-6 rounded-3xl bg-graphite p-6 text-white sm:p-8 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+      <div>
+        <h2 class="h2">Посчитайте партию {a.inName}</h2>
+        <p class="mt-3 text-concrete-200">Калькулятор покажет стоимость с НДС, число поддонов {company.palletSize}, залог и вес партии для подбора машины.</p>
+        <div class="mt-5 flex flex-wrap gap-3">
+          <a href={`/?town=${a.slug}#calculator`} class="btn-accent"><Icon name="calc" size={20} />Открыть калькулятор</a>
+          <a href={phoneLink} class="btn-ghost text-white"><Icon name="phone" size={20} />{company.phone.display}</a>
+        </div>
+      </div>
+      <div class="rounded-2xl bg-white p-5 text-graphite"><p class="font-bold">Заявка на доставку {a.inName}</p><div class="mt-3"><LeadForm type="order" product={`Доставка ${a.inName}`} button="Рассчитать доставку" withComment={false} /></div></div>
+    </div>
+
+    <nav class="mt-12" aria-label="Другие направления">
+      <h2 class="text-xl">Доставляем также</h2>
+      <ul class="mt-3 flex flex-wrap gap-2">{others.map((o) => <li><a href={`/delivery/${o.slug}/`} class="chip">{o.name}</a></li>)}</ul>
+    </nav>
+  </section>
+</Layout>

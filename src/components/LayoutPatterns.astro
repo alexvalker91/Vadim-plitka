@@ -1,0 +1,54 @@
+---
+// 4 популярные схемы раскладки (векторные SVG, генерируются кодом).
+type R = [number, number, number, number, string];
+const S = 200;
+const gray = ['#9a9c98', '#a7a9a5', '#8f918d'];
+const tone = (i: number, set = gray) => set[Math.abs(i * 7 + 3) % set.length];
+
+// 1. Старый город — рядовая раскладка с чередованием трёх форматов (183/123/93 × 123)
+function oldTown(colors: string[]): R[] {
+  const out: R[] = []; const seq = [18.3, 12.3, 9.3, 12.3, 18.3, 9.3, 12.3];
+  const k = 1.15, h = 12.3 * k; let r = 0;
+  for (let y = 0; y < S; y += h, r++) {
+    let x = -((r * 7) % 18) * k, i = r;
+    while (x < S) { const w = seq[i % seq.length] * k; out.push([x, y, w, h, colors[(i * 5 + r * 3) % colors.length]]); x += w; i++; }
+  }
+  return out;
+}
+// 3. Кирпичик — ёлочка 90°
+function herringbone(): R[] {
+  const out: R[] = []; const u = 12.5;
+  for (let s = -12; s <= 12; s++) for (let k = -20; k <= 30; k++) {
+    out.push([(k + 2 * s) * u, (k - 2 * s) * u, 2 * u, u, tone(k + s)]);
+    out.push([(k + 2 * s) * u, (k + 1 - 2 * s) * u, u, 2 * u, tone(k + s + 1)]);
+  }
+  return out;
+}
+// 4. Кирпичик — ложковая перевязка с бордюрным рядом
+function runningBond(): R[] {
+  const out: R[] = []; const w = 25, h = 12.5;
+  for (let r = 0; r * h < S; r++) for (let x = r % 2 ? -w / 2 : 0; x < S; x += w) out.push([x, r * h, w, h, r % 2 ? '#a8402f' : '#b5533f']);
+  return out;
+}
+const patterns = [
+  { title: '«Старый город» — рядовая', text: 'Три формата камня в каждом ряду: рисунок старинной брусчатки без длинных швов.', rects: oldTown(gray) },
+  { title: '«Старый город» — мозаика из 3 цветов', text: 'Хаотичное смешивание серого, графита и коричневого — живой «ковёр».', rects: oldTown(['#9a9c98', '#3a3d40', '#7a4e33', '#9a9c98', '#d9772b']) },
+  { title: '«Кирпичик» — ёлочка 90°', text: 'Самая прочная раскладка для заездов: камни заклинивают друг друга.', rects: herringbone() },
+  { title: '«Кирпичик» — ложковая перевязка', text: 'Классика для дорожек и тротуаров, минимум подрезки по краям.', rects: runningBond() },
+];
+---
+<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  {patterns.map((p, i) => (
+    <li class="card overflow-hidden">
+      <svg viewBox={`0 0 ${S} ${S}`} class="block aspect-square w-full bg-[#e3d3ad]" role="img" aria-label={`Схема раскладки: ${p.title}`}>
+        <defs><clipPath id={`lp-${i}`}><rect width={S} height={S} /></clipPath></defs>
+        <g clip-path={`url(#lp-${i})`}>
+          {p.rects.filter(([x, y, w, h]) => x + w > 0 && y + h > 0 && x < S && y < S).map(([x, y, w, h, c]) => (
+            <rect x={(x + 0.8).toFixed(1)} y={(y + 0.8).toFixed(1)} width={(w - 1.6).toFixed(1)} height={(h - 1.6).toFixed(1)} rx="1.5" fill={c} />
+          ))}
+        </g>
+      </svg>
+      <div class="p-4"><p class="font-bold">{p.title}</p><p class="mt-1 text-sm text-concrete-600">{p.text}</p></div>
+    </li>
+  ))}
+</ul>

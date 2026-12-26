@@ -10,6 +10,9 @@ import Promo from '../components/Promo.astro';
 import Reviews from '../components/Reviews.astro';
 import DeliveryBlock from '../components/DeliveryBlock.astro';
 import LeadForm from '../components/LeadForm.astro';
+import LoadPicker from '../components/LoadPicker.astro';
+import HalvaBlock from '../components/HalvaBlock.astro';
+import MaterialsBlock from '../components/MaterialsBlock.astro';
 import { company, products, categories, productsIn, minPrice, phoneLink, absUrl } from '../lib/data';
 import { formatNumber } from '../lib/format';
 
@@ -17,7 +20,7 @@ const from = formatNumber(minPrice(products.filter((p) => p.unit === 'м²')));
 const bullets = [
   { icon: 'vibrate', text: 'Вибропресс + пропарочная камера' },
   { icon: 'shield', text: `Гарантия ${company.warrantyMonths} месяцев` },
-  { icon: 'wallet', text: `Цены завода от ${from} руб./м²` },
+  { icon: 'wallet', text: `Цены завода от ${from} руб./м² с НДС` },
   { icon: 'eye', text: 'Выставочный стенд в д. Комсомолец' },
 ];
 const itemList = {
@@ -59,7 +62,7 @@ const itemList = {
   <!-- Trust bar -->
   <section class="border-b border-concrete-200 bg-white" aria-label="Наши преимущества">
     <div class="container-x grid grid-cols-2 gap-px py-2 text-center md:grid-cols-4">
-      {[['36 мес.', 'гарантия на плитку'], ['12 км', 'от МКАД — склад и стенд'], [`${products.length} позиций`, 'в наличии на складе'], ['0 наценок', 'цены завода, без дилеров']].map(([a, b]) => (
+      {[['36 мес.', 'гарантия на плитку'], ['12 км', 'от МКАД — склад и стенд'], [`${products.length} позиций`, 'в наличии на складе'], ['Без посредников', 'напрямую с завода-производителя']].map(([a, b]) => (
         <div class="px-2 py-4"><p class="text-2xl font-bold md:text-3xl">{a}</p><p class="text-sm text-concrete-600">{b}</p></div>
       ))}
     </div>
@@ -88,8 +91,11 @@ const itemList = {
     </div>
   </section>
 
+  <LoadPicker />
   <Calculator />
+  <HalvaBlock />
   <TechSteps />
+  <MaterialsBlock tone="plain" />
   <Promo />
   <Reviews />
   <DeliveryBlock />
@@ -98,7 +104,7 @@ const itemList = {
   <section class="section bg-graphite text-white" aria-labelledby="cta-title">
     <div class="container-x grid gap-8 lg:grid-cols-2 lg:items-center">
       <div>
-        <h2 id="cta-title" class="h2">Остались вопросы? Позвоните — ответим как производитель, а не перекупщик</h2>
+        <h2 id="cta-title" class="h2">Остались вопросы? Позвоните — ответим напрямую с завода-производителя</h2>
         <p class="mt-4 text-lg text-concrete-200">{company.workingHours.text}</p>
         <a href={phoneLink} class="mt-6 inline-flex items-center gap-3 text-3xl font-bold hover:text-accent"><Icon name="phone" size={30} />{company.phone.display}</a>
       </div>

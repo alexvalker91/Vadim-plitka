@@ -1,0 +1,93 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import MaterialsBlock from '../components/MaterialsBlock.astro';
+import { company, categories, productsIn } from '../lib/data';
+const q = company.quality;
+const rows = categories.map((c) => {
+  const std = q.standards.find((s) => s.appliesTo.includes(c.id))!;
+  const marks = [...new Set(productsIn(c.id).map((p) => p.marking).filter(Boolean))];
+  return { c, std, marks };
+});
+const efflorescence = [
+  'Высолы — это белёсый известковый налёт на поверхности нового бетона. Он появляется, когда влага выносит из бетона на поверхность растворимые соли кальция, которые реагируют с углекислым газом воздуха.',
+  'Это естественный процесс для любых изделий на цементе, в том числе плотных вибропрессованных. Временные высолы допустимы и не являются браком: они не влияют на прочность, морозостойкость и долговечность плитки.',
+  'Налёт уходит естественным путём под действием дождей и эксплуатации — обычно в течение одного–двух сезонов. Не используйте кислотные очистители без консультации: можно повредить лицевую поверхность.',
+];
+const handling = [
+  { t: 'Приёмка', d: 'Проверьте количество поддонов, маркировку и целостность упаковки при получении. Замечания по внешнему виду фиксируйте в ТТН/ТН до разгрузки.' },
+  { t: 'Транспортировка', d: 'Плитка и борт перевозятся на поддонах, закреплённых от сдвига. Погрузка и выгрузка — механизированная, без сбрасывания.' },
+  { t: 'Хранение', d: 'Поддоны храните на ровной площадке, не более двух ярусов. Не снимайте упаковку до начала укладки. Перед мощением смешивайте камни с 3–4 поддонов.' },
+];
+const faq = [
+  { q: 'По какому стандарту производится плитка?', a: 'Тротуарная плитка — по СТБ 1071-2007 «Плиты бетонные тротуарные», бортовой камень — по СТБ 1097-2012 «Камни бетонные и железобетонные бортовые».' },
+  { q: 'Высолы на плитке — это брак?', a: efflorescence[1] },
+  { q: 'Можно получить документы о качестве?', a: q.protocolOnRequest },
+];
+const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
+---
+<Layout title="Регламент, качество и СТБ: СТБ 1071-2007, СТБ 1097-2012, сырьё, высолы | Grait-Bet"
+  description="Тротуарная плитка Grait-Bet по СТБ 1071-2007 и бортовой камень по СТБ 1097-2012. Сырьё высшего качества: ПЦ М500 Д0, мытый песок, гранитный щебень. Пропарочная камера, правила приёмки и памятка о высолах."
+  crumbs={[{ name: 'Регламент и СТБ', href: '/stb-i-kachestvo/' }]} schema={faqSchema}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Регламент, качество и СТБ</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Продукция соответствует государственным стандартам Республики Беларусь. Маркировки изделий — для снабженцев, прорабов и проектировщиков.</p>
+    <div class="mt-8 card overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[560px] text-left text-[15px]">
+          <thead class="bg-graphite text-sm text-white"><tr><th class="px-5 py-3">Продукция</th><th class="px-3 py-3">Стандарт</th><th class="px-5 py-3">Маркировка</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr class="border-t border-concrete-100">
+                <td class="px-5 py-3"><a href={`/catalog/${r.c.slug}/`} class="font-medium hover:text-accent-600">{r.c.name}</a></td>
+                <td class="px-3 py-3"><b>{r.std.code}</b><br /><span class="text-sm text-concrete-600">{r.std.name}</span></td>
+                <td class="px-5 py-3 font-semibold">{r.marks.length ? r.marks.join(', ') : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <MaterialsBlock headingLevel="h2" />
+
+  <section class="container-x grid gap-6 py-12 lg:grid-cols-2">
+    <div class="card p-6">
+      <h2 class="flex items-center gap-2 text-2xl"><Icon name="steam" class="text-accent-600" />Роль пропарочной камеры</h2>
+      <ul class="mt-4 grid gap-3 text-concrete-600">
+        <li><b class="text-graphite">Равномерная гидратация цемента.</b> Тепло и влажность в камере дают цементу полностью вступить в реакцию по всему объёму камня, а не только снаружи.</li>
+        <li><b class="text-graphite">Нет микротрещин.</b> Изделие не пересыхает и не перегревается на солнце или ветру в первые, самые важные часы твердения.</li>
+        <li><b class="text-graphite">Стабильная геометрия.</b> Камни набирают прочность в одинаковых условиях — партия однородна по размерам и прочности, плитка ложится ровно.</li>
+      </ul>
+    </div>
+    <div class="card p-6">
+      <h2 class="text-2xl">Показатели качества</h2>
+      {q.showOnSite ? (
+        <table class="mt-4 w-full text-[15px]"><tbody>
+          {q.params.map((p) => <tr class="border-b border-concrete-100 last:border-0"><th class="py-2.5 pr-4 text-left font-normal text-concrete-600">{p.label}</th><td class="py-2.5 text-right font-semibold">{p.value}</td></tr>)}
+        </tbody></table>
+      ) : (
+        <p class="mt-3 text-concrete-600">Класс прочности, морозостойкость, водопоглощение и истираемость подтверждаются протоколом испытаний на партию.</p>
+      )}
+      <p class="mt-4 rounded-xl bg-concrete-50 p-3 text-sm text-concrete-600">{q.protocolOnRequest}</p>
+    </div>
+  </section>
+
+  <section class="bg-white py-12">
+    <div class="container-x">
+      <h2 class="h2">Приёмка, транспортировка и хранение</h2>
+      <div class="mt-6 grid gap-4 md:grid-cols-3">
+        {handling.map((h) => <div class="card p-5"><h3 class="text-xl">{h.t}</h3><p class="mt-2 text-concrete-600">{h.d}</p></div>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="container-x py-12">
+    <div class="rounded-3xl border-2 border-dashed border-accent/60 bg-accent-50 p-6 sm:p-10">
+      <p class="eyebrow">Памятка покупателю</p>
+      <h2 class="h2 mt-2">Высолы на новой плитке: почему это нормально</h2>
+      <div class="prose-g mt-4 max-w-3xl text-lg">{efflorescence.map((t) => <p>{t}</p>)}</div>
+    </div>
+  </section>
+</Layout>

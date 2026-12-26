@@ -4,7 +4,7 @@ import Icon from '../../components/Icon.astro';
 import Picture from '../../components/Picture.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import CustomColor from '../../components/CustomColor.astro';
-import { products, categoryById, siblings, descriptionParas, company, phoneLink, absUrl, type Product } from '../../lib/data';
+import { products, categoryById, siblings, descriptionParas, company, phoneLink, absUrl, perPallet as perPalletOf, isTile, type Product } from '../../lib/data';
 import { formatNumber, discountPercent } from '../../lib/format';
 
 export function getStaticPaths() {
@@ -18,7 +18,8 @@ const sameThick = fam.filter((x) => x.thickness === p.thickness);
 const thickTarget = (t: number) => fam.find((x) => x.thickness === t && x.color === p.color) || fam.find((x) => x.thickness === t)!;
 const off = discountPercent(p.price, p.oldPrice);
 const paras = descriptionParas(p);
-const perPallet = p.sqmPerPallet ?? p.mPerPallet;
+const perPallet = perPalletOf(p);
+const tile = isTile(p);
 const weight = p.weightPerSqm ?? p.weightPerM;
 const related = products.filter((x) => x.category !== p.category && x.colorSlug === p.colorSlug).slice(0, 4);
 const title = `${p.name} — ${formatNumber(p.price)} руб./${p.unit} от производителя | Grait-Bet`;
@@ -115,7 +116,7 @@ const schema = {
           {p.oldPrice && <s class="text-lg text-concrete-400">{formatNumber(p.oldPrice)} руб.</s>}
           {off > 0 && <span class="rounded-md bg-sale/10 px-2 py-0.5 text-sm font-bold text-sale">выгода {formatNumber(p.oldPrice! - p.price)} руб./{p.unit}</span>}
         </div>
-        <p class="mt-1 text-sm text-concrete-600">Цена завода, без посредников. Оплата: {company.payment.methods.join(', ')}.</p>
+        <p class="mt-1 text-sm text-concrete-600"><b class="text-graphite">Цена с НДС</b>{tile ? ' · отгрузка кратно полному ряду' : ' · 1 шт. = 1 пог. м'}. Напрямую с завода-производителя. Рассрочка по «Халве», оплата по QR-коду, безнал для юрлиц.</p>
         <div class="mt-4 grid gap-2 sm:grid-cols-2">
           <button type="button" class="btn-accent" @click={`$store.lead.show({ title: 'Заказать: ${p.model}, ${p.color.toLowerCase()}', type: 'order', product: ${JSON.stringify(p.name).replace(/"/g, "'")} })`}>Заказать</button>
           <a href={`/?product=${p.slug}#calculator`} class="btn-dark"><Icon name="calc" size={20} />Рассчитать с доставкой</a>
@@ -124,12 +125,12 @@ const schema = {
       </div>
 
       <dl class="mt-6 grid grid-cols-2 gap-3 text-sm">
-        {perPallet && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">На поддоне*</dt><dd class="mt-1 text-lg font-bold">≈ {formatNumber(perPallet, perPallet % 1 ? 2 : 0)} {p.unit}</dd></div>}
+        {perPallet && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">На поддоне {company.palletSize}*</dt><dd class="mt-1 text-lg font-bold">{tile ? `${formatNumber(perPallet)} м²` : `${perPallet} шт.`}</dd>{tile && <dd class="text-xs text-concrete-600">{p.rowsPerPallet} рядов × {formatNumber(p.sqmPerRow!)} м²</dd>}</div>}
         {weight && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Вес*</dt><dd class="mt-1 text-lg font-bold">≈ {weight} кг/{p.unit}</dd></div>}
         <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Гарантия</dt><dd class="mt-1 text-lg font-bold">{company.warrantyMonths} месяцев</dd></div>
-        <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Производство</dt><dd class="mt-1 text-lg font-bold">12 км от МКАД</dd></div>
+        <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">{p.marking ? 'Маркировка' : 'Стандарт'}</dt><dd class="mt-1 text-lg font-bold">{p.marking ?? p.specs.find((s) => s.label === 'Соответствие')?.value}</dd></div>
       </dl>
-      <p class="mt-2 text-xs text-concrete-600">* ориентировочно, точную раскладку поддона уточнит менеджер.</p>
+      <p class="mt-2 text-xs text-concrete-600">* Залог за поддон {company.palletSize} — {company.palletDepositByn} руб./шт., возвращается при возврате целых поддонов не позднее {company.palletReturnDays} календарных дней.{tile ? ' Плитка отгружается кратно полному ряду.' : ''}</p>
     </div>
   </section>
 
@@ -157,6 +158,7 @@ const schema = {
           <li>• Если обнаружится производственный брак — заменим продукцию или вернём деньги в соответствии с законодательством РБ.</li>
           <li>• Обмен и возврат товара надлежащего качества — в порядке, установленном Законом РБ «О защите прав потребителей».</li>
           <li>• Цвет и фактуру можно заранее посмотреть на выставочном стенде на производстве.</li>
+          <li>• <a href="/stb-i-kachestvo/" class="font-semibold text-graphite underline">Регламент, СТБ и памятка о высолах</a></li>
         </ul>
       </div>
     </div>

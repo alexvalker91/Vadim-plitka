@@ -1,0 +1,59 @@
+---
+// Помощник выбора плитки и борта под нагрузку (3 вкладки).
+import Icon from './Icon.astro';
+import Picture from './Picture.astro';
+import { products, categoryById } from '../lib/data';
+import { formatNumber } from '../lib/format';
+const pick = (slug: string) => products.find((p) => p.slug === slug)!;
+const tabs = [
+  { id: 'garden', label: 'Садовые дорожки и отмостка', icon: 'pin', tile: '60 мм', curb: 'тротуарный борт БРТ 100.200.8',
+    text: 'Пешеходная нагрузка: дорожки по участку, отмостка, площадки у беседки и бани. Достаточно плитки 60 мм на песчано-цементное основание и тротуарного бордюра по краям.',
+    base: 'Щебень 10–15 см + выравнивающий слой ПЦС 3–5 см', items: ['staryj-gorod-seryj', 'kirpichik-60-krasnyj', 'bort-trotuarnyj-seryj'], calc: { slug: 'staryj-gorod-seryj', curbT: '1' } },
+  { id: 'parking', label: 'Парковка легкового авто и двор', icon: 'truck', tile: '60 мм', curb: 'тротуарный борт БРТ',
+    text: 'Двор и стоянка легкового автомобиля. Плитка 60 мм отлично держит легковой транспорт, если уложена на щебёночно-песчаную подушку с вибротрамбовкой.',
+    base: 'Щебень 20–25 см с послойной трамбовкой + ПЦС 3–5 см', items: ['kirpichik-60-seryj', 'staryj-gorod-chernyj-grafit', 'bort-trotuarnyj-chernyj-grafit'], calc: { slug: 'kirpichik-60-seryj', curbT: '1' } },
+  { id: 'truck', label: 'Заезд грузового авто и спецтехники', icon: 'factory', tile: '80 мм', curb: 'дорожный борт БР 100.300.15',
+    text: 'Въезд грузовика, площадки под спецтехнику и коммерческий транспорт. Только «Кирпичик» 80 мм и дорожный борт на бетонном основании.',
+    base: 'Щебень 30–40 см + бетонная стяжка под борт + ПЦС', items: ['kirpichik-80-seryj', 'kirpichik-80-sinij', 'bort-dorozhnyj-seryj'], calc: { slug: 'kirpichik-80-seryj', curbD: '1' } },
+];
+---
+<section class="section bg-white" aria-labelledby="load-title" x-data="{ tab: 'garden' }">
+  <div class="container-x">
+    <p class="eyebrow">Помощник выбора</p>
+    <h2 id="load-title" class="h2 mt-2">Подбор плитки и борта под вашу нагрузку</h2>
+    <div class="-mx-4 mt-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="tablist">
+      {tabs.map((t, i) => (
+        <button type="button" role="tab" class="chip min-h-12 text-base" :class={`tab === '${t.id}' && 'chip-active'`} :aria-selected={`tab === '${t.id}'`} @click={`tab = '${t.id}'`}>
+          <span class="grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-graphite">{i + 1}</span>{t.label}
+        </button>
+      ))}
+    </div>
+    {tabs.map((t) => (
+      <div x-show={`tab === '${t.id}'`} {...(t.id !== 'garden' ? { 'x-cloak': true } : {})} role="tabpanel" class="mt-6 grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+        <div class="rounded-2xl bg-graphite p-6 text-white">
+          <p class="text-sm text-concrete-400">Рекомендуем</p>
+          <p class="mt-1 text-2xl font-bold">Плитка {t.tile} + {t.curb}</p>
+          <p class="mt-3 text-concrete-200">{t.text}</p>
+          <p class="mt-4 flex items-start gap-2 rounded-xl bg-white/5 p-3 text-sm"><Icon name="layers" size={18} class="mt-0.5 shrink-0 text-accent" /><span><b>Основание:</b> {t.base}</span></p>
+          <div class="mt-5 flex flex-wrap gap-3">
+            <a href={`/?product=${t.calc.slug}#calculator`} class="btn-accent"
+              @click={`const c=document.getElementById('calculator'); if(c){ $event.preventDefault(); window.dispatchEvent(new CustomEvent('calc:select',{detail:${JSON.stringify(t.calc).replace(/"/g, "'")}})); c.scrollIntoView({behavior:'smooth'}); }`}><Icon name="calc" size={20} />Рассчитать комплект</a>
+            <a href="/ukladka/" class="btn-ghost text-white">Как укладывать</a>
+          </div>
+        </div>
+        <ul class="grid gap-3 sm:grid-cols-3">
+          {t.items.map((slug) => { const p = pick(slug); return (
+            <li><a href={`/product/${p.slug}/`} class="card group flex h-full flex-col overflow-hidden hover:border-graphite">
+              <Picture src={p.images[0]} alt={p.name} sizes="(min-width:1024px) 20vw, (min-width:640px) 33vw, 100vw" class="block" imgClass="aspect-[4/3] w-full object-cover" width={480} height={360} />
+              <span class="flex flex-1 flex-col p-3">
+                <span class="text-xs text-concrete-600">{categoryById(p.category).shortName}{p.marking ? ` · ${p.marking}` : ''}</span>
+                <span class="font-semibold group-hover:text-accent-600">{p.model}, {p.color.toLowerCase()}</span>
+                <span class="mt-auto pt-2 font-bold">{formatNumber(p.price)} руб./{p.unit} <span class="text-xs font-normal text-concrete-600">с НДС</span></span>
+              </span>
+            </a></li>
+          ); })}
+        </ul>
+      </div>
+    ))}
+  </div>
+</section>

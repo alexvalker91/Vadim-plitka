@@ -19,7 +19,7 @@
 }
 
 @layer base {
-  html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; scroll-padding-top: 7.5rem; }
   body { @apply bg-concrete-50 text-graphite font-sans antialiased; font-size: 17px; line-height: 1.55; }
   h1, h2, h3 { @apply font-bold tracking-tight text-balance; line-height: 1.15; }
   [x-cloak] { display: none !important; }

@@ -1,49 +1,53 @@
 ---
 import Icon from './Icon.astro';
-import { clientProducts, delivery, company, phoneLink } from '../lib/data';
-const data = clientProducts();
-const areas = [
-  ...delivery.areas.map(({ slug, name, distanceKm, priceFrom }) => ({ slug, name, distanceKm, priceFrom })),
-  { slug: 'other', name: 'Другой населённый пункт', distanceKm: 0, priceFrom: null },
-  { slug: 'pickup', name: 'Самовывоз с завода', distanceKm: 0, priceFrom: null },
-];
-const init = `calculator(${JSON.stringify(data)}, ${JSON.stringify(areas)}, ${JSON.stringify(delivery.trucks)})`;
+import TermsChips from './TermsChips.astro';
+import { clientProducts, clientTerms, delivery, company, phoneLink } from '../lib/data';
+const areas = [...delivery.areas.map(({ slug, name, distanceKm }) => ({ slug, name, distanceKm })), { slug: 'other', name: 'Другой населённый пункт', distanceKm: 0 }];
+const methods = delivery.methods.map(({ id, short, trucks }) => ({ id, short, trucks }));
+const init = `calculator(${JSON.stringify(clientProducts())}, ${JSON.stringify(areas)}, ${JSON.stringify(methods)}, ${JSON.stringify(clientTerms())})`;
+const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite text-sm text-white';
 ---
 <section id="calculator" class="section scroll-mt-16 bg-concrete-100" aria-labelledby="calc-title">
   <div class="container-x">
     <div class="max-w-3xl">
       <p class="eyebrow">Смета за 1 минуту</p>
-      <h2 id="calc-title" class="h2 mt-2">Калькулятор стоимости плитки и бордюров с доставкой</h2>
-      <p class="mt-3 text-lg text-concrete-600">Выберите форму и цвет, укажите площадь — посчитаем стоимость по ценам завода, число поддонов и вес партии для подбора манипулятора.</p>
+      <h2 id="calc-title" class="h2 mt-2">Калькулятор стоимости плитки и бордюров</h2>
+      <p class="mt-3 text-lg text-concrete-600">Считаем точно, как на складе: плитка отгружается кратно полному ряду на поддоне {company.palletSize}. Покажем стоимость с НДС, число поддонов, залог и вес партии.</p>
+      <TermsChips class="mt-4" />
     </div>
 
     <div x-data={init} class="mt-8 grid gap-6 lg:grid-cols-[1fr_420px] lg:items-start">
-      <div class="card grid gap-7 p-5 sm:p-7">
+      <div class="card grid min-w-0 gap-7 p-4 sm:p-7">
         <!-- 1. Плитка -->
-        <fieldset>
-          <legend class="flex items-center gap-2 text-lg font-bold"><span class="grid size-7 place-items-center rounded-full bg-graphite text-sm text-white">1</span>Форма плитки</legend>
+        <fieldset class="min-w-0">
+          <legend class="flex items-center gap-2 text-lg font-bold"><span class={step}>1</span>Форма и цвет плитки</legend>
           <div class="mt-3 flex flex-wrap gap-2">
             <template x-for="m in models" :key="m">
               <button type="button" class="chip text-base" :class="model === m && 'chip-active'" @click="pickModel(m)" x-text="m"></button>
             </template>
           </div>
           <p class="mt-5 mb-2 text-sm font-semibold text-graphite-700">Цвет: <span class="font-normal" x-text="tile.color"></span></p>
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-1.5">
             <template x-for="c in colors" :key="c.slug">
-              <button type="button" class="group flex flex-col items-center gap-1 rounded-xl border-2 p-1.5 text-xs transition-colors" :class="tileSlug === c.slug ? 'border-graphite' : 'border-transparent hover:border-concrete-200'" @click="tileSlug = c.slug" :aria-pressed="tileSlug === c.slug" :aria-label="c.color">
+              <button type="button" class="flex flex-col items-center gap-1 rounded-xl border-2 p-1.5 text-xs transition-colors" :class="tileSlug === c.slug ? 'border-graphite' : 'border-transparent hover:border-concrete-200'" @click="tileSlug = c.slug" :aria-pressed="tileSlug === c.slug" :aria-label="c.color">
                 <span class="block size-11 rounded-lg ring-1 ring-black/15" :style="`background:${c.colorHex}`"></span>
                 <span class="max-w-16 text-center leading-tight" x-text="c.color.split('/')[0]"></span>
               </button>
             </template>
           </div>
-          <p class="mt-2 text-sm text-concrete-600">Цена: <b class="text-graphite" x-text="fmt(tile.price) + ' руб./м²'"></b> <s class="ml-1 text-concrete-400" x-show="tile.oldPrice" x-text="tile.oldPrice && fmt(tile.oldPrice)"></s></p>
+          <p class="mt-2 text-sm text-concrete-600">Цена: <b class="text-graphite" x-text="fmt(tile.price) + ' руб./м²'"></b> <span class="text-xs">с НДС</span> <s class="ml-1 text-concrete-400" x-show="tile.oldPrice" x-text="tile.oldPrice && fmt(tile.oldPrice)"></s>
+            · ряд <span x-text="fmt(tile.sqmPerRow)"></span> м², <span x-text="tile.rowsPerPallet"></span> рядов на поддоне</p>
         </fieldset>
 
         <!-- 2. Площадь -->
-        <fieldset>
-          <legend class="flex items-center gap-2 text-lg font-bold"><span class="grid size-7 place-items-center rounded-full bg-graphite text-sm text-white">2</span>Площадь мощения</legend>
-          <div class="mt-3 flex flex-wrap items-center gap-2">
-            <label class="relative w-40">
+        <fieldset class="min-w-0">
+          <legend class="flex items-center gap-2 text-lg font-bold"><span class={step}>2</span>Площадь мощения</legend>
+          <div class="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-concrete-100 p-1 sm:inline-grid" role="radiogroup" aria-label="Способ ввода площади">
+            <button type="button" role="radio" :aria-checked="mode === 'area'" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="mode === 'area' ? 'bg-white shadow-sm' : 'text-concrete-600'" @click="mode = 'area'">Знаю площадь (м²)</button>
+            <button type="button" role="radio" :aria-checked="mode === 'dims'" class="rounded-lg px-3 py-2 text-sm font-semibold" :class="mode === 'dims' ? 'bg-white shadow-sm' : 'text-concrete-600'" @click="mode = 'dims'">Длина × ширина (м)</button>
+          </div>
+          <div x-show="mode === 'area'" class="mt-3 flex flex-wrap items-center gap-2">
+            <label class="relative w-36">
               <span class="sr-only">Площадь, м²</span>
               <input type="number" inputmode="decimal" min="0" step="0.5" x-model="area" class="input pr-12 text-lg font-semibold" />
               <span class="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-concrete-600">м²</span>
@@ -52,85 +56,126 @@ const init = `calculator(${JSON.stringify(data)}, ${JSON.stringify(areas)}, ${JS
               <button type="button" class="chip" :class="+area === v && 'chip-active'" @click="area = v" x-text="v + ' м²'"></button>
             </template>
           </div>
+          <div x-show="mode === 'dims'" x-cloak class="mt-3">
+            <div class="flex items-center gap-2">
+              <label class="relative w-32"><span class="sr-only">Длина, м</span>
+                <input type="number" inputmode="decimal" min="0" step="0.1" x-model="length" class="input pr-8 text-lg font-semibold" aria-label="Длина, м" />
+                <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-concrete-600">м</span></label>
+              <span class="text-xl text-concrete-400">×</span>
+              <label class="relative w-32"><span class="sr-only">Ширина, м</span>
+                <input type="number" inputmode="decimal" min="0" step="0.1" x-model="width" class="input pr-8 text-lg font-semibold" aria-label="Ширина, м" />
+                <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-concrete-600">м</span></label>
+            </div>
+            <p class="mt-2 text-sm text-concrete-600">Площадь: <b class="text-graphite" x-text="fmt(baseSqm) + ' м²'"></b> · периметр: <b class="text-graphite" x-text="fmt(perimeter, 1) + ' м'"></b></p>
+            <button type="button" x-show="perimeter > 0" class="mt-2 inline-flex items-center gap-2 rounded-lg bg-accent-50 px-3 py-2 text-sm font-semibold text-accent-600 hover:bg-accent/20" @click="perimeterToCurb()">
+              <Icon name="ruler" size={16} /><span x-text="`Добавить бордюр по периметру: ${Math.ceil(perimeter)} м`"></span>
+            </button>
+          </div>
           <label class="mt-3 flex cursor-pointer items-start gap-3 rounded-xl bg-concrete-50 p-3">
             <input type="checkbox" x-model="reserve" class="mt-1 size-5 accent-[#1e2226]" />
-            <span><b>+5% запас на подрезку и бой</b><br /><span class="text-sm text-concrete-600">Рекомендуем: при укладке часть камней подрезается по краям и у бордюров.</span></span>
+            <span><b>+5% технологический запас на подрезку</b><br /><span class="text-sm text-concrete-600">Часть камней подрезается по краям и у бордюров.</span></span>
           </label>
+          <p x-show="rowsHint" class="mt-3 flex items-start gap-2 rounded-xl border border-accent/40 bg-accent-50 p-3 text-sm">
+            <Icon name="layers" size={18} class="mt-0.5 shrink-0 text-accent-600" /><span x-text="rowsHint"></span>
+          </p>
         </fieldset>
 
         <!-- 3. Борт -->
-        <fieldset>
-          <legend class="flex items-center gap-2 text-lg font-bold"><span class="grid size-7 place-items-center rounded-full bg-graphite text-sm text-white">3</span>Бордюры <span class="text-sm font-normal text-concrete-600">(необязательно)</span></legend>
+        <fieldset class="min-w-0">
+          <legend class="flex items-center gap-2 text-lg font-bold"><span class={step}>3</span>Бордюры <span class="text-sm font-normal text-concrete-600">(1 шт. = 1 пог. м)</span></legend>
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div class="rounded-xl border border-concrete-200 p-3">
-              <p class="text-sm font-semibold">Тротуарный 1000×200×80</p>
-              <div class="mt-2 grid grid-cols-[1fr_7rem] gap-2">
-                <select x-model="curbT.slug" class="input py-2" aria-label="Цвет тротуарного борта">
+            <div class="min-w-0 rounded-xl border border-concrete-200 p-3">
+              <p class="text-sm font-semibold">Тротуарный БРТ 100.200.8</p>
+              <div class="mt-2 grid grid-cols-[1fr_6.5rem] gap-2">
+                <select x-model="curbT.slug" class="input min-w-0 py-2" aria-label="Цвет тротуарного борта">
                   <template x-for="c in curbsT" :key="c.slug"><option :value="c.slug" :selected="c.slug === curbT.slug" x-text="`${c.color} — ${fmt(c.price)} руб.`"></option></template>
                 </select>
                 <label class="relative"><span class="sr-only">Погонные метры</span>
                   <input type="number" inputmode="decimal" min="0" x-model="curbT.m" class="input pr-9" placeholder="0" />
-                  <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-concrete-600">м</span>
-                </label>
+                  <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-concrete-600">м</span></label>
               </div>
             </div>
-            <div class="rounded-xl border border-concrete-200 p-3">
-              <p class="text-sm font-semibold">Дорожный 1000×300×150</p>
-              <div class="mt-2 grid grid-cols-[1fr_7rem] gap-2">
-                <select x-model="curbD.slug" class="input py-2" aria-label="Цвет дорожного борта">
+            <div class="min-w-0 rounded-xl border border-concrete-200 p-3">
+              <p class="text-sm font-semibold">Дорожный БР 100.300.15</p>
+              <div class="mt-2 grid grid-cols-[1fr_6.5rem] gap-2">
+                <select x-model="curbD.slug" class="input min-w-0 py-2" aria-label="Цвет дорожного борта">
                   <template x-for="c in curbsD" :key="c.slug"><option :value="c.slug" :selected="c.slug === curbD.slug" x-text="`${c.color} — ${fmt(c.price)} руб.`"></option></template>
                 </select>
                 <label class="relative"><span class="sr-only">Погонные метры</span>
                   <input type="number" inputmode="decimal" min="0" x-model="curbD.m" class="input pr-9" placeholder="0" />
-                  <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-concrete-600">м</span>
-                </label>
+                  <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-concrete-600">м</span></label>
               </div>
             </div>
           </div>
         </fieldset>
 
-        <!-- 4. Доставка -->
-        <fieldset>
-          <legend class="flex items-center gap-2 text-lg font-bold"><span class="grid size-7 place-items-center rounded-full bg-graphite text-sm text-white">4</span>Куда доставить</legend>
-          <select x-model="town" class="input mt-3 sm:max-w-sm" aria-label="Населённый пункт доставки">
-            <template x-for="a in areas" :key="a.slug"><option :value="a.slug" :selected="a.slug === town" x-text="a.name"></option></template>
+        <!-- 4. Получение -->
+        <fieldset class="min-w-0">
+          <legend class="flex items-center gap-2 text-lg font-bold"><span class={step}>4</span>Как получить</legend>
+          <div class="mt-3 grid gap-2">
+            <template x-for="m in methods" :key="m.id">
+              <label class="flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3 text-[15px]" :class="method === m.id ? 'border-graphite bg-white' : 'border-concrete-200'">
+                <input type="radio" name="calc-method" :value="m.id" x-model="method" class="size-5 accent-[#1e2226]" />
+                <span class="font-medium" x-text="m.short"></span>
+              </label>
+            </template>
+          </div>
+          <select x-show="method !== 'pickup'" x-model="town" class="input mt-3 sm:max-w-sm" aria-label="Населённый пункт доставки">
+            <template x-for="a in areas" :key="a.slug"><option :value="a.slug" :selected="a.slug === town" x-text="a.distanceKm ? `${a.name} (~${a.distanceKm} км)` : a.name"></option></template>
           </select>
+          <p class="mt-3 text-sm font-semibold text-graphite-700">Стоимость доставки рассчитывается менеджером отдельно под ваш тоннаж и адрес.</p>
         </fieldset>
       </div>
 
       <!-- Итог -->
-      <aside class="rounded-2xl bg-graphite p-5 text-white sm:p-7 lg:sticky lg:top-24" aria-live="polite">
+      <aside class="min-w-0 rounded-2xl bg-graphite p-5 text-white sm:p-7 lg:sticky lg:top-28" aria-live="polite">
         <p class="text-sm font-semibold tracking-wider text-concrete-400 uppercase">Ваша смета</p>
         <ul class="mt-4 grid gap-3 text-sm">
           <template x-for="l in lines" :key="l.p.slug">
             <li class="flex justify-between gap-3 border-b border-white/10 pb-3">
-              <span><span class="font-semibold" x-text="l.p.model + ', ' + l.p.color.toLowerCase()"></span><br /><span class="text-concrete-400" x-text="`${fmt(l.q)} ${l.p.unit} × ${fmt(l.p.price)} руб.`"></span></span>
+              <span><span class="font-semibold" x-text="l.p.model + ', ' + l.p.color.toLowerCase()"></span><br />
+                <span class="text-concrete-400" x-text="l.rows ? `${l.rows} ${pl(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.p.price)} руб.` : `${l.q} шт. × ${fmt(l.p.price)} руб.`"></span></span>
               <span class="shrink-0 font-semibold" x-text="money(l.sum)"></span>
             </li>
           </template>
           <li x-show="!lines.length" class="text-concrete-400">Укажите площадь или метры борта</li>
         </ul>
         <div class="mt-4 flex items-end justify-between gap-3">
-          <span class="text-concrete-200">Материалы</span>
+          <span class="text-concrete-200">Продукция<br /><span class="text-xs text-concrete-400">цена с НДС</span></span>
           <span class="text-3xl font-bold text-accent sm:text-4xl" x-text="money(total)">0,00 руб.</span>
         </div>
         <p x-show="saving > 0" class="mt-1 text-right text-sm text-concrete-400">Экономия по акции: <b class="text-white" x-text="money(saving)"></b></p>
-        <dl class="mt-5 grid grid-cols-2 gap-3">
-          <div class="rounded-xl bg-white/5 p-3"><dt class="text-xs text-concrete-400">Поддонов, ориент.</dt><dd class="mt-1 text-xl font-bold" x-text="'≈ ' + pallets"></dd></div>
+
+        <div class="mt-4 rounded-xl border border-white/15 p-3">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm">Залог за поддоны <span class="text-concrete-400" x-text="`(${pallets} × ${terms.palletDeposit} руб.)`"></span></span>
+            <b x-text="money(deposit)"></b>
+          </div>
+          <p class="mt-1.5 text-xs leading-relaxed text-concrete-400">Залоговая стоимость поддонов ({company.palletSize}): {company.palletDepositByn} руб./шт. Возвращается при возврате целых поддонов на склад не позднее {company.palletReturnDays} календарных дней.</p>
+        </div>
+
+        <dl class="mt-3 grid grid-cols-2 gap-3">
+          <div class="rounded-xl bg-white/5 p-3"><dt class="text-xs text-concrete-400">Поддонов {company.palletSize}</dt><dd class="mt-1 text-xl font-bold" x-text="pallets"></dd></div>
           <div class="rounded-xl bg-white/5 p-3"><dt class="text-xs text-concrete-400">Вес партии</dt><dd class="mt-1 text-xl font-bold" x-text="'≈ ' + fmt(tons, 1) + ' т'"></dd></div>
         </dl>
-        <p x-show="truck" class="mt-3 flex items-start gap-2 text-sm text-concrete-200"><Icon name="truck" size={18} class="mt-0.5 shrink-0 text-accent" /><span>Транспорт: <b x-text="truck"></b>. <span x-text="deliveryText"></span>.</span></p>
+        <p class="mt-3 flex items-start gap-2 text-sm text-concrete-200"><Icon name="truck" size={18} class="mt-0.5 shrink-0 text-accent" />
+          <span><span x-text="methodObj.short"></span><span x-show="truck" x-text="': ' + truck"></span>. Доставку рассчитает менеджер.</span></p>
+
+        <a href="/rassrochka-i-oplata/" class="mt-4 flex items-center gap-3 rounded-xl bg-[#e30613]/90 p-3 hover:bg-[#e30613]" x-show="total > 0">
+          <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-white text-lg font-black text-[#e30613]">Х</span>
+          <span class="text-sm leading-snug">Рассрочка по «Халве»: <b class="text-base" x-text="`≈ ${money(halvaMonthly)}/мес.`"></b><br /><span class="text-white/80" x-text="`${terms.halvaMonths} мес. без переплат — подробнее`"></span></span>
+        </a>
 
         <form class="mt-5 grid gap-2 border-t border-white/10 pt-5" @submit.prevent="send" x-show="status !== 'ok'" novalidate>
-          <p class="font-semibold">Отправить расчёт менеджеру</p>
-          <p class="text-sm text-concrete-400">Проверим наличие цвета, уточним доставку и перезвоним с точной суммой.</p>
+          <p class="font-semibold">Отправить полный расчёт менеджеру</p>
+          <p class="text-sm text-concrete-400">Проверим наличие цвета, рассчитаем доставку под тоннаж и перезвоним.</p>
           <input :value="phone" @input="onPhone" type="tel" inputmode="tel" autocomplete="tel" class="input mt-1" placeholder="+375 (29) 000-00-00" aria-label="Ваш телефон" required />
           <div class="absolute -left-[9999px]" aria-hidden="true"><input x-model="website" tabindex="-1" autocomplete="off" name="website" /></div>
           <p x-show="error" x-text="error" x-cloak class="rounded-lg bg-sale/20 px-3 py-2 text-sm" role="alert"></p>
           <button type="submit" class="btn-accent w-full" :disabled="status === 'sending'">
-            <span x-show="status !== 'sending'">Получить точную смету</span><span x-show="status === 'sending'" x-cloak>Отправляем…</span>
+            <span x-show="status !== 'sending'">Отправить расчёт менеджеру</span><span x-show="status === 'sending'" x-cloak>Отправляем…</span>
           </button>
-          <p class="text-xs text-concrete-400">Расчёт ориентировочный: вес и число поддонов зависят от раскладки на складе.</p>
+          <p class="text-xs text-concrete-400">Вес ориентировочный и зависит от партии.</p>
         </form>
         <div x-show="status === 'ok'" x-cloak class="mt-5 rounded-xl bg-ok/20 p-4" role="status">
           <p class="text-lg font-bold">Расчёт отправлен!</p>

@@ -1,0 +1,24 @@
+---
+// Ключевые условия завода (company.json → topBar). variant: bar — тёмная полоса в шапке, chips — светлые плашки.
+import { company } from '../lib/data';
+interface Props { variant?: 'bar' | 'chips'; class?: string }
+const { variant = 'chips', class: cls = '' } = Astro.props;
+const icons = ['%', '≡', '▭', '⇄'];
+---
+{variant === 'bar' ? (
+  <div class:list={['border-b border-white/10 bg-graphite-800 text-[13px] text-concrete-200', cls]}>
+    <ul class="container-x flex gap-x-6 overflow-x-auto py-1.5 whitespace-nowrap [scrollbar-width:none] lg:justify-between [&::-webkit-scrollbar]:hidden" aria-label="Условия завода">
+      {company.topBar.map((t, i) => (
+        <li class="flex shrink-0 items-center gap-2"><span class="grid size-4 place-items-center rounded-full bg-accent text-[10px] font-bold text-graphite" aria-hidden="true">{icons[i] ?? '•'}</span>{t}</li>
+      ))}
+    </ul>
+  </div>
+) : (
+  <ul class:list={['flex flex-wrap gap-2', cls]} aria-label="Условия завода">
+    {company.topBar.map((t) => (
+      <li class="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-50 px-3 py-1.5 text-sm font-medium text-graphite-700">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="text-accent-600" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>{t}
+      </li>
+    ))}
+  </ul>
+)}

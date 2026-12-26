@@ -1,7 +1,12 @@
 ---
 import Icon from './Icon.astro';
-import { reviews } from '../lib/data';
+import { reviews, reviewLinks } from '../lib/data';
 import { formatDate, pluralize } from '../lib/format';
+const platforms = [
+  { href: reviewLinks.yandex, title: 'Яндекс.Карты', text: 'Читать и оставить отзыв на Яндекс.Картах', bg: '#fc3f1d', letter: 'Я' },
+  { href: reviewLinks.google, title: 'Google Карты', text: 'Отзывы о заводе Grait-Bet в Google', bg: '#4285f4', letter: 'G' },
+  { href: reviewLinks.deal, title: 'Deal.by', text: 'Проверенные отзывы покупателей на Deal.by', bg: '#1e2226', letter: 'D' },
+];
 ---
 <section id="reviews" class="section scroll-mt-16" aria-labelledby="reviews-title">
   <div class="container-x">
@@ -22,5 +27,14 @@ import { formatDate, pluralize } from '../lib/format';
         </figure>
       ))}
     </div>
+    <ul class="mt-6 grid gap-3 md:grid-cols-3">
+      {platforms.map((p) => (
+        <li><a href={p.href} target="_blank" rel="noopener" class="card flex h-full items-center gap-4 p-4 hover:border-graphite">
+          <span class="grid size-12 shrink-0 place-items-center rounded-xl text-xl font-black text-white" style={`background:${p.bg}`} aria-hidden="true">{p.letter}</span>
+          <span class="min-w-0"><span class="block font-bold">{p.title}</span><span class="block text-sm text-concrete-600">{p.text}</span></span>
+          <Icon name="arrow" size={18} class="ml-auto shrink-0 text-accent-600" />
+        </a></li>
+      ))}
+    </ul>
   </div>
 </section>

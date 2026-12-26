@@ -20,7 +20,8 @@ let checked = 0;
 for (const f of html) {
   const src = fs.readFileSync(f, 'utf8');
   const page = '/' + path.relative(DIST, f).replace(/index\.html$/, '');
-  if (/deal\.by/.test(src)) problems.push(`${page}: найдена ссылка на deal.by`);
+  // ссылка на отзывы Deal.by допустима; запрещены картинки/скрипты с deal.by и ссылки на старый сайт
+  if (/images\.deal\.by|my\.deal\.by|src="https?:\/\/[^"]*deal\.by/.test(src)) problems.push(`${page}: зависимость от deal.by`);
   const refs = [...src.matchAll(/(?:href|src)="([^"]+)"/g), ...src.matchAll(/srcset="([^"]+)"/g)].flatMap((m) =>
     m[0].startsWith('srcset') ? m[1].split(',').map((s) => s.trim().split(' ')[0]) : [m[1]]);
   for (const r of refs) {

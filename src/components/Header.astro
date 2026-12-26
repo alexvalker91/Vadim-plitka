@@ -1,54 +1,87 @@
 ---
 import Icon from './Icon.astro';
+import TermsChips from './TermsChips.astro';
 import { company, phoneLink } from '../lib/data';
-const nav = [
+type Item = { href: string; label: string; children?: { href: string; label: string; text?: string }[] };
+const buyers = [
+  { href: '/delivery/', label: 'Доставка', text: 'Манипулятор, тягач, самовывоз' },
+  { href: '/rassrochka-i-oplata/', label: 'Рассрочка «Халва» и оплата', text: 'Касса, QR-код, безнал с НДС' },
+  { href: '/ukladka/', label: 'Укладка плитки', text: 'Технология и схемы основания' },
+  { href: '/stb-i-kachestvo/', label: 'Регламент и СТБ', text: 'Сырьё, стандарты, высолы' },
+  { href: '/partneram/', label: 'Партнёрам', text: 'Прорабам, укладчикам, юрлицам' },
+];
+const nav: Item[] = [
   { href: '/catalog/', label: 'Каталог' },
   { href: '/#calculator', label: 'Калькулятор' },
   { href: '/price/', label: 'Прайс-лист' },
-  { href: '/delivery/', label: 'Доставка' },
+  { href: '/delivery/', label: 'Покупателям', children: buyers },
   { href: '/about/', label: 'О заводе' },
   { href: '/contacts/', label: 'Контакты' },
 ];
 const current = Astro.url.pathname;
+const active = (h: string) => h !== '/#calculator' && current.startsWith(h);
+const link = 'rounded-lg px-2.5 py-2 text-[15px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-3';
 ---
-<header class="sticky top-0 z-40 border-b border-white/10 bg-graphite text-white" x-data="{ menu: false }" @keydown.escape.window="menu = false">
-  <div class="container-x flex h-16 items-center gap-4 md:h-20">
-    <a href="/" class="flex shrink-0 items-center gap-3" aria-label={`${company.brand} — на главную`}>
-      <picture>
-        <source srcset="/images/logo.webp" type="image/webp" />
-        <img src="/images/logo.jpg" alt="" width="44" height="44" class="size-11 rounded-lg bg-white object-contain p-0.5" />
-      </picture>
-      <span class="leading-tight">
-        <span class="block text-lg font-bold tracking-tight">{company.brand}</span>
-        <span class="hidden text-xs text-concrete-400 sm:block">Завод плитки и бордюров · 12 км от МКАД</span>
-      </span>
-    </a>
-    <nav class="ml-auto hidden lg:block" aria-label="Основное меню">
-      <ul class="flex items-center gap-1">
-        {nav.map((n) => (
-          <li><a href={n.href} class:list={['rounded-lg px-2.5 py-2 text-[15px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-3', current.startsWith(n.href) && n.href !== '/#calculator' && 'text-accent']}>{n.label}</a></li>
-        ))}
-      </ul>
-    </nav>
-    <div class="ml-auto flex items-center gap-3 lg:ml-4">
-      <div class="hidden text-right md:block lg:hidden xl:block">
-        <a href={phoneLink} class="block text-lg font-bold whitespace-nowrap hover:text-accent">{company.phone.display}</a>
-        <span class="block text-xs text-concrete-400">Пн–Пт 8–19, Сб 10–15</span>
+<header class="sticky top-0 z-40 bg-graphite text-white" x-data="{ menu: false, drop: false }" @keydown.escape.window="menu = false; drop = false">
+  <TermsChips variant="bar" />
+  <div class="border-b border-white/10">
+    <div class="container-x flex h-16 items-center gap-4 md:h-[4.5rem]">
+      <a href="/" class="flex shrink-0 items-center gap-3" aria-label={`${company.brand} — на главную`}>
+        <picture>
+          <source srcset="/images/logo.webp" type="image/webp" />
+          <img src="/images/logo.jpg" alt="" width="44" height="44" class="size-11 rounded-lg bg-white object-contain p-0.5" />
+        </picture>
+        <span class="leading-tight">
+          <span class="block text-lg font-bold tracking-tight">{company.brand}</span>
+          <span class="hidden text-xs text-concrete-400 sm:block">Завод плитки и бордюров · 12 км от МКАД</span>
+        </span>
+      </a>
+      <nav class="ml-auto hidden lg:block" aria-label="Основное меню">
+        <ul class="flex items-center gap-0.5">
+          {nav.map((n) => n.children ? (
+            <li class="relative" @mouseenter="drop = true" @mouseleave="drop = false">
+              <button type="button" class:list={[link, 'inline-flex items-center gap-1', n.children.some((c) => active(c.href)) && 'text-accent']} @click="drop = !drop" :aria-expanded="drop" aria-haspopup="true">
+                {n.label}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform" :class="drop && 'rotate-180'" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div x-show="drop" x-cloak x-transition.opacity.duration.150ms class="absolute top-full left-1/2 w-80 -translate-x-1/2 pt-2" @click.outside="drop = false">
+                <ul class="grid gap-0.5 rounded-2xl bg-white p-2 text-graphite shadow-2xl ring-1 ring-black/5">
+                  {n.children.map((c) => (
+                    <li><a href={c.href} class:list={['block rounded-xl px-3 py-2.5 hover:bg-concrete-50', active(c.href) && 'bg-concrete-50']}>
+                      <span class="block font-semibold">{c.label}</span><span class="text-sm text-concrete-600">{c.text}</span>
+                    </a></li>
+                  ))}
+                </ul>
+              </div>
+            </li>
+          ) : (
+            <li><a href={n.href} class:list={[link, active(n.href) && 'text-accent']}>{n.label}</a></li>
+          ))}
+        </ul>
+      </nav>
+      <div class="ml-auto flex items-center gap-3 lg:ml-4">
+        <div class="hidden text-right md:block lg:hidden xl:block">
+          <a href={phoneLink} class="block text-lg font-bold whitespace-nowrap hover:text-accent">{company.phone.display}</a>
+          <span class="block text-xs text-concrete-400">Пн–Пт 8–19, Сб 10–15</span>
+        </div>
+        <button type="button" class="btn-accent hidden min-h-11 py-2 text-[15px] whitespace-nowrap sm:inline-flex lg:hidden 2xl:inline-flex" @click="$store.lead.show({ title: 'Заказать звонок', type: 'callback' })">Перезвоните мне</button>
+        <a href={phoneLink} class="grid size-11 place-items-center rounded-xl bg-white/10 md:hidden" aria-label={`Позвонить ${company.phone.display}`}><Icon name="phone" size={20} /></a>
+        <button type="button" class="grid size-11 place-items-center rounded-xl bg-white/10 lg:hidden" @click="menu = !menu" :aria-expanded="menu" aria-controls="mobile-menu" aria-label="Меню">
+          <span x-show="!menu"><Icon name="menu" /></span>
+          <span x-show="menu" x-cloak><Icon name="x" /></span>
+        </button>
       </div>
-      <button type="button" class="btn-accent hidden min-h-11 py-2 text-[15px] whitespace-nowrap sm:inline-flex lg:hidden xl:inline-flex" @click="$store.lead.show({ title: 'Заказать звонок', type: 'callback' })">Перезвоните мне</button>
-      <a href={phoneLink} class="grid size-11 place-items-center rounded-xl bg-white/10 md:hidden" aria-label={`Позвонить ${company.phone.display}`}><Icon name="phone" size={20} /></a>
-      <button type="button" class="grid size-11 place-items-center rounded-xl bg-white/10 lg:hidden" @click="menu = !menu" :aria-expanded="menu" aria-controls="mobile-menu" aria-label="Меню">
-        <span x-show="!menu"><Icon name="menu" /></span>
-        <span x-show="menu" x-cloak><Icon name="x" /></span>
-      </button>
     </div>
   </div>
-  <div id="mobile-menu" x-show="menu" x-cloak x-transition.opacity class="border-t border-white/10 lg:hidden">
+  <div id="mobile-menu" x-show="menu" x-cloak x-transition.opacity class="max-h-[calc(100dvh-6rem)] overflow-y-auto border-b border-white/10 lg:hidden">
     <nav class="container-x py-3" aria-label="Мобильное меню">
       <ul class="grid gap-1">
-        {nav.map((n) => (
+        {nav.filter((n) => !n.children).map((n) => (
           <li><a href={n.href} @click="menu = false" class="block rounded-lg px-3 py-3 text-lg font-medium hover:bg-white/10">{n.label}</a></li>
         ))}
+      </ul>
+      <p class="mt-3 px-3 text-xs font-semibold tracking-wider text-concrete-400 uppercase">Покупателям</p>
+      <ul class="mt-1 grid gap-1">
+        {buyers.map((c) => <li><a href={c.href} @click="menu = false" class="block rounded-lg px-3 py-2.5 font-medium hover:bg-white/10">{c.label}</a></li>)}
       </ul>
       <div class="mt-3 border-t border-white/10 px-3 pt-4 pb-2 text-sm text-concrete-400">
         <p>{company.workingHours.text}</p>

@@ -1,0 +1,70 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Icon from '../components/Icon.astro';
+import BaseSection from '../components/BaseSection.astro';
+import LayoutPatterns from '../components/LayoutPatterns.astro';
+import LeadForm from '../components/LeadForm.astro';
+import { company } from '../lib/data';
+const steps = [
+  { t: 'Разметка и уклоны', d: 'Размечаем площадку колышками и шнуром. Закладываем уклон 1–2 % от дома и к водостоку, чтобы вода не стояла на плитке.' },
+  { t: 'Выемка грунта и геотекстиль', d: 'Снимаем плодородный слой: 25–30 см под дорожку, 40–50 см под парковку. Дно трамбуем и застилаем геотекстилем — он не даст щебню уйти в грунт.' },
+  { t: 'Несущий слой щебня с вибротрамбовкой', d: 'Отсыпаем щебень слоями по 10–15 см и каждый слой уплотняем виброплитой. Это главный слой: от него зависит, не просядет ли покрытие.' },
+  { t: 'Установка бортов на бетон', d: 'Бордюры ставим до мощения — на бетонное основание с упором с наружной стороны. Борт держит края покрытия, и плитка не «расползается».' },
+  { t: 'Выравнивающий слой ПЦС или песка', d: 'Насыпаем 3–5 см песчано-цементной смеси (или песка) и выравниваем правилом по маякам с учётом уклона. По готовому слою не ходим.' },
+  { t: 'Мощение с зазорами и смешиванием поддонов', d: 'Укладываем «от себя», стоя на уложенной плитке, со швом 2–3 мм. Берём камни сразу с 3–4 поддонов — так оттенок натурального бетона распределится равномерно.' },
+  { t: 'Просыпка швов и виброплита с ковриком', d: 'Засыпаем швы сухим песком, сметаем и проходим виброплитой с резиновым ковриком, чтобы не повредить лицевую поверхность. Повторяем просыпку.' },
+];
+const faq = [
+  { q: 'Какую толщину плитки выбрать?', a: '60 мм — для пешеходных дорожек, отмостки, дворов и парковки легкового автомобиля. 80 мм — для заезда грузового транспорта и спецтехники.' },
+  { q: 'Зачем смешивать плитку с нескольких поддонов?', a: 'Бетон — натуральный материал, и оттенок разных замесов немного отличается. Если брать камни с 3–4 поддонов одновременно, тон распределится равномерно, без «пятен».' },
+  { q: 'Можно класть плитку на бетонную стяжку?', a: 'Для частных дворов чаще всего не нужно: щебёночно-песчаное основание дренирует воду и не трескается от морозного пучения. Бетон обязателен под бордюры.' },
+  { q: 'Нужно ли брать запас?', a: 'Да, 5 % на подрезку по краям и у бордюров. Калькулятор на сайте добавляет его одной галочкой и округляет до полного ряда.' },
+];
+const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
+---
+<Layout title="Укладка тротуарной плитки своими руками: технология, основание, схемы | Grait-Bet"
+  description="Пошаговая технология укладки тротуарной плитки: разметка, выемка грунта, щебень с вибротрамбовкой, установка бордюров, ПЦС, мощение и просыпка швов. Схемы основания для дорожки и парковки."
+  crumbs={[{ name: 'Укладка плитки', href: '/ukladka/' }]} schema={faqSchema}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Укладка тротуарной плитки: технология простым языком</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Даже самая прочная вибропрессованная плитка прослужит долго только на правильном основании. Рассказываем, как кладут плитку профессиональные бригады — по шагам и со схемами.</p>
+
+    <ol class="mt-8 grid gap-4 md:grid-cols-2">
+      {steps.map((s, i) => (
+        <li class="card flex gap-4 p-5">
+          <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-graphite text-lg font-bold text-white">{i + 1}</span>
+          <div><h2 class="text-xl">{s.t}</h2><p class="mt-1.5 text-concrete-600">{s.d}</p></div>
+        </li>
+      ))}
+    </ol>
+
+    <h2 class="h2 mt-14">Схемы основания («пирог»)</h2>
+    <p class="mt-3 max-w-3xl text-concrete-600">Толщины слоёв — ориентировочные. Для слабых, глинистых и торфяных грунтов основание усиливают — посоветуйтесь с мастером.</p>
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      <BaseSection kind="pedestrian" />
+      <BaseSection kind="parking" />
+    </div>
+
+    <h2 class="h2 mt-14">Популярные схемы раскладки</h2>
+    <div class="mt-6"><LayoutPatterns /></div>
+
+    <div class="mt-14 grid gap-8 lg:grid-cols-2">
+      <div>
+        <h2 class="h2">Вопросы об укладке</h2>
+        <div class="mt-6 grid gap-3">
+          {faq.map((f) => (
+            <details class="card group p-5">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold">{f.q}<span class="text-2xl text-accent-600 transition-transform group-open:rotate-45">+</span></summary>
+              <p class="mt-3 text-concrete-600">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+      <div class="grid content-start gap-4">
+        <a href="/#calculator" class="card flex items-center gap-4 p-5 hover:border-graphite"><Icon name="calc" size={30} class="text-accent-600" /><span><b class="block text-lg">Рассчитать плитку и борт</b><span class="text-concrete-600">С запасом 5 % и округлением до полного ряда</span></span></a>
+        <a href="/partneram/" class="card flex items-center gap-4 p-5 hover:border-graphite"><Icon name="factory" size={30} class="text-accent-600" /><span><b class="block text-lg">Вы укладчик или прораб?</b><span class="text-concrete-600">Условия для бригад и строительных компаний</span></span></a>
+        <div class="card p-5"><p class="text-lg font-bold">Нужна консультация по основанию?</p><div class="mt-3"><LeadForm type="question" button="Задать вопрос" /></div></div>
+      </div>
+    </div>
+  </section>
+</Layout>

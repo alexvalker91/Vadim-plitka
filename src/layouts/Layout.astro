@@ -4,7 +4,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import MobileBar from '../components/MobileBar.astro';
 import LeadModal from '../components/LeadModal.astro';
-import { company, absUrl } from '../lib/data';
+import { company, absUrl, delivery } from '../lib/data';
 
 export interface Crumb { name: string; href: string }
 interface Props {
@@ -46,7 +46,7 @@ const business = {
     addressLocality: `${company.address.district}, ${company.address.locality}`,
     streetAddress: company.address.street,
   },
-  areaServed: ['Минск', 'Минская область'],
+  areaServed: ['Минская область', ...delivery.areas.map((a) => a.name)],
   openingHoursSpecification: company.workingHours.schema.map((h) => ({
     '@type': 'OpeningHoursSpecification', dayOfWeek: h.days, opens: h.opens, closes: h.closes,
   })),

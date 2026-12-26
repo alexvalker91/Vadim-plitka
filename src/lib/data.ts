@@ -8,7 +8,8 @@ export type Product = {
   id: number; slug: string; category: string; model: string; name: string;
   color: string; colorSlug: string; colorHex: string; thickness?: number;
   unit: string; price: number; oldPrice: number | null; inStock: boolean;
-  sqmPerPallet?: number; weightPerSqm?: number; mPerPallet?: number; weightPerM?: number;
+  sqmPerRow?: number; rowsPerPallet?: number; pcsPerPallet?: number;
+  weightPerSqm?: number; weightPerM?: number; marking?: string;
   note?: string; specs: Spec[]; images: string[]; description: string[] | string;
   source?: { match: string; url: string };
 };
@@ -31,14 +32,33 @@ export const siblings = (p: Product) => products.filter((x) => x.category === p.
 export const descriptionParas = (p: Product) =>
   Array.isArray(p.description) ? p.description : p.description ? [p.description] : [];
 
+/** м² (плитка) или шт./пог. м (борт) на одном поддоне 120×80 */
+export const perPallet = (p: Product) =>
+  p.sqmPerRow && p.rowsPerPallet ? Math.round(p.sqmPerRow * p.rowsPerPallet * 100) / 100 : p.pcsPerPallet ?? null;
+export const isTile = (p: Product) => categoryById(p.category).type === 'tile';
+
 /** Данные для калькулятора и каталога на клиенте (без длинных описаний). */
 export const clientProducts = () =>
   products.map((p) => ({
     slug: p.slug, category: p.category, model: p.model, name: p.name, color: p.color, colorHex: p.colorHex,
     thickness: p.thickness ?? null, unit: p.unit, price: p.price, oldPrice: p.oldPrice,
-    perPallet: p.sqmPerPallet ?? p.mPerPallet ?? null, weight: p.weightPerSqm ?? p.weightPerM ?? null,
+    sqmPerRow: p.sqmPerRow ?? null, rowsPerPallet: p.rowsPerPallet ?? null, pcsPerPallet: p.pcsPerPallet ?? null,
+    weight: p.weightPerSqm ?? p.weightPerM ?? null,
     type: categoryById(p.category).type,
   }));
+
+/** Константы завода для клиента (калькулятор). */
+export const clientTerms = () => ({
+  palletDeposit: company.palletDepositByn, palletSize: company.palletSize,
+  palletReturnDays: company.palletReturnDays, halvaMonths: company.halvaMonths,
+});
+
+/** Ссылки на отзывы: если владелец не вписал прямую ссылку — поиск по картам. */
+export const reviewLinks = {
+  yandex: company.reviewLinks.yandex || 'https://yandex.by/maps/?text=' + encodeURIComponent('Грайт-Бет тротуарная плитка Комсомолец'),
+  google: company.reviewLinks.google || 'https://www.google.com/maps/search/' + encodeURIComponent('Грайт-Бет тротуарная плитка'),
+  deal: company.reviewLinks.deal,
+};
 
 export const absUrl = (path: string) => new URL(path, company.siteUrl).href;
 export const phoneLink = `tel:${company.phone.tel}`;

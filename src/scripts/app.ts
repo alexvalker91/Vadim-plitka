@@ -3,10 +3,19 @@ import Alpine from 'alpinejs';
 type ClientProduct = {
   slug: string; category: string; model: string; name: string; color: string; colorHex: string;
   thickness: number | null; unit: string; price: number; oldPrice: number | null;
-  perPallet: number | null; weight: number | null; type: 'tile' | 'curb';
+  sqmPerRow: number | null; rowsPerPallet: number | null; pcsPerPallet: number | null;
+  weight: number | null; type: 'tile' | 'curb';
 };
-type Area = { slug: string; name: string; distanceKm: number; priceFrom: number | null };
+type Area = { slug: string; name: string; distanceKm: number };
 type Truck = { maxTons: number; name: string };
+type Method = { id: string; short: string; trucks: Truck[] };
+type Terms = { palletDeposit: number; palletSize: string; palletReturnDays: number; halvaMonths: number };
+type Line = { p: ClientProduct; q: number; sum: number; old: number; pallets: number; kg: number; rows?: number };
+const plural = (n: number, one: string, few: string, many: string) => {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
+};
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const fmt = (n: number, d = 2) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/\u00a0/g, ' ');
@@ -106,83 +115,108 @@ document.addEventListener('alpine:init', () => {
     reset() { this.status = 'idle'; this.name = ''; this.phone = ''; this.comment = ''; this.ts = Date.now(); },
   }));
 
-  /* ---------- Калькулятор сметы ---------- */
-  Alpine.data('calculator', (products: ClientProduct[], areas: Area[], trucks: Truck[]) => {
+  /* ---------- Калькулятор сметы ----------
+   * Плитка отгружается КРАТНО ПОЛНОМУ РЯДУ на поддоне 120×80:
+   *   rows = ceil(targetSqm / sqmPerRow), shippedSqm = rows × sqmPerRow,
+   *   pallets = ceil(rows / rowsPerPallet). Борт — целыми штуками (1 шт = 1 пог. м).
+   * Залог за поддон и срок рассрочки — из company.json. */
+  Alpine.data('calculator', (products: ClientProduct[], areas: Area[], methods: Method[], terms: Terms) => {
     const tiles = products.filter((p) => p.type === 'tile');
     const models = [...new Set(tiles.map((p) => p.model))];
     const curbsOf = (cat: string) => products.filter((p) => p.category === cat);
     return {
-      models,
+      models, areas, methods, terms,
       model: models[0],
       tileSlug: tiles[0]?.slug,
+      mode: 'area' as 'area' | 'dims',
       area: 50 as number | string,
+      length: 10 as number | string,
+      width: 5 as number | string,
       reserve: true,
       curbT: { slug: curbsOf('bort-trotuarnyj')[0]?.slug, m: 0 as number | string },
       curbD: { slug: curbsOf('bort-dorozhnyj')[0]?.slug, m: 0 as number | string },
+      method: 'manipulator',
       town: areas[0]?.slug || '',
-      areas,
       phone: '', name: '', website: '', ts: Date.now(),
       status: 'idle' as 'idle' | 'sending' | 'ok' | 'error', error: '',
+      curbsT: curbsOf('bort-trotuarnyj'),
+      curbsD: curbsOf('bort-dorozhnyj'),
 
       get colors() { return tiles.filter((p) => p.model === this.model); },
       get tile() { return products.find((p) => p.slug === this.tileSlug) || this.colors[0]; },
-      curbsT: curbsOf('bort-trotuarnyj'),
-      curbsD: curbsOf('bort-dorozhnyj'),
       pickModel(m: string) {
         const cur = this.tile?.color;
         this.model = m;
         this.tileSlug = (this.colors.find((p) => p.color === cur) || this.colors[0]).slug;
       },
       num(v: number | string) { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; },
-      get qty() { return Math.round(this.num(this.area) * (this.reserve ? 1.05 : 1) * 100) / 100; },
-      line(p: ClientProduct | undefined, q: number) {
-        if (!p || !q) return null;
+      get baseSqm() { return this.mode === 'area' ? this.num(this.area) : r2(this.num(this.length) * this.num(this.width)); },
+      get perimeter() { return this.mode === 'dims' ? r2(2 * (this.num(this.length) + this.num(this.width))) : 0; },
+      get targetSqm() { return r2(this.baseSqm * (this.reserve ? 1.05 : 1)); },
+      get rows() {
+        const per = this.tile?.sqmPerRow;
+        return per && this.targetSqm ? Math.ceil(this.targetSqm / per - 1e-9) : 0;
+      },
+      get shippedSqm() { return this.tile?.sqmPerRow ? +(this.rows * this.tile.sqmPerRow).toFixed(2) : 0; },
+      get rowsHint() {
+        if (!this.rows) return '';
+        return `Округлено до ${this.rows} ${plural(this.rows, 'полного ряда', 'полных рядов', 'полных рядов')} (отгрузка кратно ряду): ${fmt(this.shippedSqm)} м²`;
+      },
+      perimeterToCurb() { this.curbT.m = Math.ceil(this.perimeter); },
+      tileLine(): Line | null {
+        const p = this.tile;
+        if (!p || !this.rows) return null;
         return {
-          p, q,
-          sum: Math.round(p.price * q * 100) / 100,
-          old: p.oldPrice ? Math.round(p.oldPrice * q * 100) / 100 : 0,
-          pallets: p.perPallet ? Math.ceil(q / p.perPallet) : 0,
-          kg: p.weight ? p.weight * q : 0,
+          p, q: this.shippedSqm, rows: this.rows,
+          sum: r2(this.shippedSqm * p.price), old: p.oldPrice ? r2(this.shippedSqm * p.oldPrice) : 0,
+          pallets: p.rowsPerPallet ? Math.ceil(this.rows / p.rowsPerPallet) : 0,
+          kg: (p.weight || 0) * this.shippedSqm,
+        };
+      },
+      curbLine(slug: string, m: number | string): Line | null {
+        const p = products.find((x) => x.slug === slug);
+        const pcs = Math.ceil(this.num(m) - 1e-9);
+        if (!p || !pcs) return null;
+        return {
+          p, q: pcs, sum: r2(pcs * p.price), old: p.oldPrice ? r2(pcs * p.oldPrice) : 0,
+          pallets: p.pcsPerPallet ? Math.ceil(pcs / p.pcsPerPallet) : 0, kg: (p.weight || 0) * pcs,
         };
       },
       get lines() {
-        return [
-          this.line(this.tile, this.qty),
-          this.line(products.find((p) => p.slug === this.curbT.slug), this.num(this.curbT.m)),
-          this.line(products.find((p) => p.slug === this.curbD.slug), this.num(this.curbD.m)),
-        ].filter(Boolean) as { p: ClientProduct; q: number; sum: number; old: number; pallets: number; kg: number }[];
+        return [this.tileLine(), this.curbLine(this.curbT.slug, this.curbT.m), this.curbLine(this.curbD.slug, this.curbD.m)].filter(Boolean) as Line[];
       },
-      get total() { return this.lines.reduce((s, l) => s + l.sum, 0); },
-      get saving() { return this.lines.reduce((s, l) => s + (l.old ? l.old - l.sum : 0), 0); },
+      get total() { return r2(this.lines.reduce((s, l) => s + l.sum, 0)); },
+      get saving() { return r2(this.lines.reduce((s, l) => s + (l.old ? l.old - l.sum : 0), 0)); },
       get pallets() { return this.lines.reduce((s, l) => s + l.pallets, 0); },
+      get deposit() { return this.pallets * terms.palletDeposit; },
       get tons() { return this.lines.reduce((s, l) => s + l.kg, 0) / 1000; },
+      get halvaMonthly() { return terms.halvaMonths ? r2(this.total / terms.halvaMonths) : 0; },
+      get methodObj() { return methods.find((m) => m.id === this.method)!; },
       get truck() {
-        const t = this.tons;
-        if (!t) return '';
+        const t = this.tons, trucks = this.methodObj.trucks;
+        if (!t || !trucks.length) return '';
         const fit = trucks.find((x) => t <= x.maxTons);
         if (fit) return fit.name;
         const max = trucks[trucks.length - 1];
         const n = Math.ceil(t / max.maxTons);
-        const w = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'рейса' : 'рейсов';
-        return `${n} ${w}: ${max.name.toLowerCase()}`;
+        return `${n} ${plural(n, 'рейс', 'рейса', 'рейсов')}: ${max.name}`;
       },
-      get townObj() { return areas.find((a) => a.slug === this.town); },
-      get deliveryText() {
-        if (this.town === 'pickup') return 'Самовывоз с завода — бесплатно';
-        const a = this.townObj;
-        if (a?.priceFrom) return `Доставка ${a.name}: от ${money(a.priceFrom)}`;
-        return 'Стоимость доставки манипулятором рассчитает менеджер';
-      },
-      fmt, money,
+      get townName() { return this.areas.find((a) => a.slug === this.town)?.name || ''; },
+      fmt, money, pl: plural,
       get summary() {
-        const rows = this.lines.map((l) => `• ${l.p.name}: ${fmt(l.q)} ${l.p.unit} × ${fmt(l.p.price)} = ${money(l.sum)}`);
-        const place = this.town === 'pickup' ? 'Самовывоз' : this.townObj?.name || this.town;
+        const rows = this.lines.map((l) => l.rows
+          ? `• ${l.p.name}: ${l.rows} ${plural(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.p.price)} = ${money(l.sum)}`
+          : `• ${l.p.name}: ${l.q} шт. (пог. м) × ${fmt(l.p.price)} = ${money(l.sum)}`);
         return [
+          this.mode === 'dims' ? `Площадка: ${fmt(this.num(this.length), 1)} × ${fmt(this.num(this.width), 1)} м = ${fmt(this.baseSqm)} м², периметр ${fmt(this.perimeter, 1)} м` : `Площадь: ${fmt(this.baseSqm)} м²`,
+          this.reserve ? '(с запасом +5% на подрезку)' : '',
           ...rows,
-          this.reserve ? '(площадь плитки с запасом +5% на подрезку)' : '',
-          `Итого материалы: ${money(this.total)}`,
-          `Поддонов: ~${this.pallets}, вес: ~${fmt(this.tons, 1)} т (${this.truck})`,
-          `Доставка: ${place}`,
+          `Итого продукция с НДС: ${money(this.total)}`,
+          `Поддонов ${terms.palletSize}: ${this.pallets}, залог ${money(this.deposit)} (возвратный, до ${terms.palletReturnDays} дней)`,
+          `Вес партии: ~${fmt(this.tons, 1)} т`,
+          `Получение: ${this.methodObj.short}${this.truck ? ' — ' + this.truck : ''}`,
+          this.method !== 'pickup' && this.townName ? `Куда: ${this.townName}` : '',
+          `Халва: ~${money(this.halvaMonthly)}/мес. × ${terms.halvaMonths} мес.`,
         ].filter(Boolean).join('\n');
       },
       onPhone(e: Event) { this.phone = maskPhone((e.target as HTMLInputElement).value); },
@@ -195,16 +229,23 @@ document.addEventListener('alpine:init', () => {
         this.status = res.ok ? 'ok' : 'error';
         if (!res.ok) this.error = res.message || 'Не удалось отправить. Позвоните: +375 (29) 852-51-51';
       },
+      select(slug: string, preset?: Record<string, string>) {
+        const q = products.find((x) => x.slug === slug);
+        if (q?.type === 'tile') { this.model = q.model; this.tileSlug = q.slug; }
+        if (q?.category === 'bort-trotuarnyj') { this.curbT.slug = q.slug; if (!this.num(this.curbT.m)) this.curbT.m = 20; }
+        if (q?.category === 'bort-dorozhnyj') { this.curbD.slug = q.slug; if (!this.num(this.curbD.m)) this.curbD.m = 20; }
+        if (preset?.curbD) { const d = curbsOf('bort-dorozhnyj')[0]; this.curbD.slug = d.slug; if (!this.num(this.curbD.m)) this.curbD.m = 20; }
+        if (preset?.curbT) { const t = curbsOf('bort-trotuarnyj')[0]; this.curbT.slug = t.slug; if (!this.num(this.curbT.m)) this.curbT.m = 20; }
+      },
       init() {
-        const pre = new URLSearchParams(location.search).get('product') || location.hash.match(/calc=([\w-]+)/)?.[1];
-        const p = pre && products.find((x) => x.slug === pre);
-        if (p?.type === 'tile') { this.model = p.model; this.tileSlug = p.slug; }
+        const qs = new URLSearchParams(location.search);
+        const pre = qs.get('product');
+        if (pre) this.select(pre);
+        const town = qs.get('town');
+        if (town && areas.some((a) => a.slug === town)) this.town = town;
         window.addEventListener('calc:select', (e: Event) => {
-          const slug = (e as CustomEvent).detail;
-          const q = products.find((x) => x.slug === slug);
-          if (q?.type === 'tile') { this.model = q.model; this.tileSlug = q.slug; }
-          if (q?.category === 'bort-trotuarnyj') { this.curbT.slug = q.slug; if (!this.num(this.curbT.m)) this.curbT.m = 20; }
-          if (q?.category === 'bort-dorozhnyj') { this.curbD.slug = q.slug; if (!this.num(this.curbD.m)) this.curbD.m = 20; }
+          const d = (e as CustomEvent).detail;
+          typeof d === 'string' ? this.select(d) : this.select(d.slug, d);
         });
       },
     };

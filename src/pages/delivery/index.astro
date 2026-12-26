@@ -1,0 +1,97 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import MapEmbed from '../../components/MapEmbed.astro';
+import LeadForm from '../../components/LeadForm.astro';
+import TermsChips from '../../components/TermsChips.astro';
+import { delivery, company, phoneLink, products } from '../../lib/data';
+import { formatNumber } from '../../lib/format';
+const icons: Record<string, string> = { manipulator: 'truck', bort: 'box', pickup: 'factory' };
+const w60 = products.find((p) => p.thickness === 60)!.weightPerSqm!;
+const w80 = products.find((p) => p.thickness === 80)!.weightPerSqm!;
+const tonnage = [5, 10, 20].map((t) => ({ t, s60: Math.floor((t * 1000) / w60), s80: Math.floor((t * 1000) / w80) }));
+const faq = [
+  { q: 'Сколько стоит доставка?', a: 'Стоимость доставки рассчитывается менеджером отдельно под ваш точный тоннаж и маршрут — без наценки завода на логистику.' },
+  { q: 'Какую машину выбрать?', a: `Манипулятор сам выгрузит поддоны на участок (5, 10 или 15–20 т). Бортовой тягач или шаланда 20 т дешевле на больших объёмах: мы бесплатно грузим машину погрузчиком на заводе, а выгрузку вы организуете сами.` },
+  { q: 'Сколько плитки помещается в машину?', a: `Ориентировочно: 5 т — около ${tonnage[0].s60} м² плитки 60 мм, 10 т — около ${tonnage[1].s60} м², 20 т — около ${tonnage[2].s60} м². Для плитки 80 мм — ${tonnage[0].s80}, ${tonnage[1].s80} и ${tonnage[2].s80} м².` },
+  { q: 'Что с поддонами?', a: `Поддоны ${company.palletSize} — залоговые, ${company.palletDepositByn} руб./шт. Залог возвращается при возврате целых поддонов на склад не позднее ${company.palletReturnDays} календарных дней с момента отгрузки.` },
+  { q: 'Можно ли получить крупный заказ частями?', a: `Да, отгружаем поэтапно под темп укладки. Мощность линии — до ${company.productionCapacitySqmPerDay} м² в сутки.` },
+  { q: 'Можно купить сейчас, а забрать позже?', a: `Да! ${company.promo.text}` },
+];
+const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
+---
+<Layout title="Доставка тротуарной плитки манипулятором и тягачом по Минску и области | Grait-Bet"
+  description="Доставка тротуарной плитки и бордюров любого объёма: манипулятор с выгрузкой, бортовой тягач 20 т с бесплатной погрузкой на заводе, самовывоз из д. Комсомолец (12 км от МКАД). Залог за поддон 17 руб."
+  crumbs={[{ name: 'Доставка', href: '/delivery/' }]} schema={faqSchema}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Доставка плитки и борта: манипулятор, бортовой транспорт, самовывоз</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">{delivery.offer}</p>
+    <TermsChips class="mt-4" />
+
+    <h2 class="h2 mt-10">3 способа получить продукцию</h2>
+    <div class="mt-6 grid gap-4 md:grid-cols-3">
+      {delivery.methods.map((m, i) => (
+        <article class="card flex flex-col p-5">
+          <div class="flex items-center gap-3"><span class="grid size-12 place-items-center rounded-xl bg-accent-50 text-accent-600"><Icon name={icons[m.id]} size={26} /></span><span class="text-sm font-semibold text-concrete-600">Способ {i + 1}</span></div>
+          <h3 class="mt-3 text-xl">{m.title}</h3>
+          <p class="mt-1 font-semibold text-accent-600">{m.tonnage}</p>
+          <p class="mt-2 flex-1 text-concrete-600">{m.text}</p>
+          {m.id === 'bort' && <p class="mt-3 rounded-lg bg-ok/10 px-3 py-2 text-sm font-semibold text-ok">Бесплатная механическая погрузка на заводе</p>}
+        </article>
+      ))}
+    </div>
+
+    <div class="mt-10 grid gap-6 lg:grid-cols-2">
+      <div class="card overflow-hidden">
+        <h2 class="bg-graphite px-5 py-3 text-lg text-white">Сколько плитки в машине (ориентировочно)</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[15px]">
+            <thead class="bg-concrete-50 text-sm text-concrete-600"><tr><th class="px-5 py-3">Машина</th><th class="px-3 py-3 text-right">Плитка 60 мм</th><th class="px-5 py-3 text-right">Плитка 80 мм</th></tr></thead>
+            <tbody>
+              {tonnage.map((r) => <tr class="border-t border-concrete-100"><td class="px-5 py-3 font-medium">до {r.t} т</td><td class="px-3 py-3 text-right">≈ {r.s60} м²</td><td class="px-5 py-3 text-right">≈ {r.s80} м²</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p class="px-5 pb-4 text-xs text-concrete-600">Вес: ≈ {w60} кг/м² (60 мм), ≈ {w80} кг/м² (80 мм). Точный тоннаж партии покажет <a href="/#calculator" class="underline">калькулятор</a>.</p>
+      </div>
+      <div class="card p-5">
+        <h2 class="flex items-center gap-2 text-xl"><Icon name="box" class="text-accent-600" />Правила по таре</h2>
+        <ul class="mt-3 grid gap-2 text-concrete-600">
+          <li>• Продукция отгружается на залоговых поддонах <b class="text-graphite">{company.palletSize}</b>.</li>
+          <li>• Залоговая стоимость — <b class="text-graphite">{company.palletDepositByn} руб./шт.</b>, оплачивается вместе с заказом отдельной строкой.</li>
+          <li>• Залог возвращается при возврате целых поддонов на склад <b class="text-graphite">не позднее {company.palletReturnDays} календарных дней</b> с момента отгрузки.</li>
+          <li>• Плитка отгружается <b class="text-graphite">кратно полному ряду</b> на поддоне.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2 class="h2 mt-14">Куда доставляем</h2>
+    <p class="mt-3 max-w-3xl text-concrete-600">Расстояние — ориентировочно от завода в д. Комсомолец (Юзуфовский с/с). Нет вашего населённого пункта? Позвоните — доставим и туда.</p>
+    <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {delivery.areas.map((a) => (
+        <li><a href={`/delivery/${a.slug}/`} class="card flex h-full items-center justify-between gap-3 p-4 hover:border-graphite">
+          <span><span class="block font-semibold">Доставка {a.inName}</span><span class="text-sm text-concrete-600">≈ {a.distanceKm} км {a.slug === 'minsk' ? 'до МКАД' : 'от завода'}</span></span>
+          <Icon name="arrow" class="shrink-0 text-accent-600" />
+        </a></li>
+      ))}
+    </ul>
+
+    <div class="mt-14 grid gap-8 lg:grid-cols-2">
+      <div>
+        <h2 class="h2">Частые вопросы</h2>
+        <div class="mt-6 grid gap-3">
+          {faq.map((f) => (
+            <details class="card group p-5">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-semibold">{f.q}<span class="text-2xl text-accent-600 transition-transform group-open:rotate-45">+</span></summary>
+              <p class="mt-3 text-concrete-600">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+      <div class="grid content-start gap-6">
+        <MapEmbed />
+        <div class="card p-5"><p class="text-xl font-bold">Рассчитаем доставку</p><p class="mt-1 text-concrete-600">Оставьте телефон и адрес — подберём машину под тоннаж. Или звоните: <a href={phoneLink} class="font-semibold text-graphite underline">{company.phone.display}</a></p><div class="mt-4"><LeadForm type="question" button="Рассчитать доставку" /></div></div>
+      </div>
+    </div>
+  </section>
+</Layout>

@@ -23,7 +23,11 @@ const year = new Date().getFullYear();
       <p class="font-semibold text-white">Покупателям</p>
       <ul class="mt-4 grid gap-2 text-sm">
         <li><a href="/#calculator" class="hover:text-accent">Калькулятор сметы</a></li>
-        <li><a href="/delivery/" class="hover:text-accent">Доставка и оплата</a></li>
+        <li><a href="/delivery/" class="hover:text-accent">Доставка</a></li>
+        <li><a href="/rassrochka-i-oplata/" class="hover:text-accent">Рассрочка «Халва» и оплата</a></li>
+        <li><a href="/ukladka/" class="hover:text-accent">Укладка плитки</a></li>
+        <li><a href="/stb-i-kachestvo/" class="hover:text-accent">Регламент и СТБ</a></li>
+        <li><a href="/partneram/" class="hover:text-accent">Партнёрам и юрлицам</a></li>
         <li><a href="/about/" class="hover:text-accent">О заводе и технологии</a></li>
         <li><a href="/#reviews" class="hover:text-accent">Отзывы</a></li>
         <li><a href="/contacts/" class="hover:text-accent">Контакты и реквизиты</a></li>
@@ -43,7 +47,7 @@ const year = new Date().getFullYear();
   <div class="border-t border-white/10">
     <div class="container-x py-6 text-xs leading-relaxed text-concrete-400">
       <p>{company.legal.footerText}</p>
-      <p class="mt-2">Оплата: {company.payment.methods.join(' · ')}. Цены на сайте указаны в белорусских рублях и не являются публичной офертой; точную стоимость партии подтверждает менеджер.</p>
+      <p class="mt-2">Оплата: {company.payment.methods.join(' · ')}. Цены на сайте указаны в белорусских рублях с НДС и не являются публичной офертой; плитка отгружается кратно полному ряду, залог за поддон {company.palletSize} — {company.palletDepositByn} руб.; точную стоимость партии подтверждает менеджер.</p>
       <p class="mt-2">© {year} {company.name}. Все права защищены.</p>
     </div>
   </div>
