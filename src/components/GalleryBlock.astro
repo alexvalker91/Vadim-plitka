@@ -1,0 +1,16 @@
+---
+import GalleryGrid from './GalleryGrid.astro';
+import Icon from './Icon.astro';
+import { gallery } from '../lib/data';
+---
+{gallery.length > 0 && (
+  <section class="section" aria-labelledby="works-title">
+    <div class="container-x">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div><p class="eyebrow">Фотогалерея</p><h2 id="works-title" class="h2 mt-2">Наши работы</h2></div>
+        <a href="/galereya/" class="inline-flex items-center gap-2 font-semibold text-accent-600 hover:underline">Все фото ({gallery.length}) <Icon name="arrow" size={18} /></a>
+      </div>
+      <div class="mt-6"><GalleryGrid items={gallery} limit={8} /></div>
+    </div>
+  </section>
+)}

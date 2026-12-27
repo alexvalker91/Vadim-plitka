@@ -2,6 +2,7 @@ import companyJson from '../data/company.json';
 import productsJson from '../data/products.json';
 import reviewsJson from '../data/reviews.json';
 import deliveryJson from '../data/delivery-areas.json';
+import galleryJson from '../data/gallery.json';
 
 export type Spec = { label: string; value: string };
 export type Product = {
@@ -9,7 +10,7 @@ export type Product = {
   color: string; colorSlug: string; colorHex: string; thickness?: number;
   unit: string; price: number; oldPrice: number | null; inStock: boolean;
   sqmPerRow?: number; rowsPerPallet?: number; pcsPerPallet?: number;
-  weightPerSqm?: number; weightPerM?: number; marking?: string;
+  weightPerSqm?: number; weightPerM?: number;
   note?: string; specs: Spec[]; images: string[]; description: string[] | string;
   source?: { match: string; url: string };
 };
@@ -24,6 +25,8 @@ export const products = productsJson.products as Product[];
 export const customColor = productsJson.customColor;
 export const reviews = reviewsJson.reviews;
 export const delivery = deliveryJson;
+export type GalleryItem = { id: string; src: string; width: number; height: number; alt: string; caption: string };
+export const gallery = galleryJson.items as GalleryItem[];
 
 export const categoryById = (id: string) => categories.find((c) => c.id === id)!;
 export const productsIn = (id: string) => products.filter((p) => p.category === id);

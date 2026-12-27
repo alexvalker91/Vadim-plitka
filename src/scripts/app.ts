@@ -284,6 +284,18 @@ document.addEventListener('alpine:init', () => {
     },
   }));
 
+  /* ---------- Лайтбокс «Наши работы» ---------- */
+  Alpine.data('lightbox', (count: number) => ({
+    open: false, i: 0, count, x0: 0,
+    show(n: number) { this.i = n; this.open = true; document.documentElement.style.overflow = 'hidden'; },
+    close() { this.open = false; document.documentElement.style.overflow = ''; },
+    next() { this.i = (this.i + 1) % count; },
+    prev() { this.i = (this.i - 1 + count) % count; },
+    key(e: KeyboardEvent) { if (!this.open) return; if (e.key === 'Escape') this.close(); if (e.key === 'ArrowRight') this.next(); if (e.key === 'ArrowLeft') this.prev(); },
+    touchStart(e: TouchEvent) { this.x0 = e.touches[0].clientX; },
+    touchEnd(e: TouchEvent) { const dx = e.changedTouches[0].clientX - this.x0; if (Math.abs(dx) > 50) (dx < 0 ? this.next() : this.prev()); },
+  }));
+
   /* ---------- Галерея товара ---------- */
   Alpine.data('gallery', (count: number) => ({
     i: 0, count,

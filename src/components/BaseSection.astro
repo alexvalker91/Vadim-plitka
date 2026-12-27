@@ -37,7 +37,7 @@ const id = `bs-${kind}`;
     <!-- бордюр на бетонном основании -->
     <rect x="58" y={top - (kind === 'pedestrian' ? 8 : 14)} width={kind === 'pedestrian' ? 14 : 24} height={curbH} rx="2" fill="#6b6862" />
     <path d={`M44 ${top + curbH - 14} h56 l-10 26 h-36 z`} fill="#c2c0ba" stroke="#8d8a83" />
-    <text x="40" y="16" font-size="15" font-weight="700" fill="#1e2226" font-family="system-ui,sans-serif">{kind === 'pedestrian' ? 'БРТ' : 'БР'}</text>
+    <text x="40" y="16" font-size="15" font-weight="700" fill="#1e2226" font-family="system-ui,sans-serif">Борт</text>
     {placed.map((l) => (
       <g>
         <rect x={X0 - 20} y={l.y} width={W - X0 + 20} height={l.h} fill={l.pattern ? `url(#${id}-${l.pattern})` : l.fill} />
@@ -51,7 +51,7 @@ const id = `bs-${kind}`;
     <p class="font-bold">{kind === 'pedestrian' ? 'Пешеходная зона, садовая дорожка, отмостка' : 'Парковка и заезд автомобиля'}</p>
     <ol class="mt-2 grid gap-1.5 text-sm">
       {placed.map((l) => <li class="flex gap-2"><span class="grid size-5 shrink-0 place-items-center rounded-full bg-graphite text-[11px] font-bold text-white">{l.n}</span><span><b>{l.label}</b> — <span class="text-concrete-600">{l.detail}</span></span></li>)}
-      <li class="flex gap-2"><span class="grid size-5 shrink-0 place-items-center rounded-sm bg-[#6b6862] text-[11px] font-bold text-white">Б</span><span><b>{kind === 'pedestrian' ? 'Тротуарный борт БРТ 100.200.8' : 'Дорожный борт БР 100.300.15'}</b> — <span class="text-concrete-600">на бетонном основании М200 с упором, ставится до мощения</span></span></li>
+      <li class="flex gap-2"><span class="grid size-5 shrink-0 place-items-center rounded-sm bg-[#6b6862] text-[11px] font-bold text-white">Б</span><span><b>{kind === 'pedestrian' ? 'Тротуарный борт 1000×200×80' : 'Дорожный борт 1000×300×150'}</b> — <span class="text-concrete-600">на бетонном основании М200 с упором, ставится до мощения</span></span></li>
     </ol>
   </figcaption>
 </figure>

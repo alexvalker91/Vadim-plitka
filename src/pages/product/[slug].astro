@@ -128,7 +128,7 @@ const schema = {
         {perPallet && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">На поддоне {company.palletSize}*</dt><dd class="mt-1 text-lg font-bold">{tile ? `${formatNumber(perPallet)} м²` : `${perPallet} шт.`}</dd>{tile && <dd class="text-xs text-concrete-600">{p.rowsPerPallet} рядов × {formatNumber(p.sqmPerRow!)} м²</dd>}</div>}
         {weight && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Вес*</dt><dd class="mt-1 text-lg font-bold">≈ {weight} кг/{p.unit}</dd></div>}
         <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Гарантия</dt><dd class="mt-1 text-lg font-bold">{company.warrantyMonths} месяцев</dd></div>
-        <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">{p.marking ? 'Маркировка' : 'Стандарт'}</dt><dd class="mt-1 text-lg font-bold">{p.marking ?? p.specs.find((s) => s.label === 'Соответствие')?.value}</dd></div>
+        <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Производство</dt><dd class="mt-1 text-lg font-bold">12 км от МКАД</dd></div>
       </dl>
       <p class="mt-2 text-xs text-concrete-600">* Залог за поддон {company.palletSize} — {company.palletDepositByn} руб./шт., возвращается при возврате целых поддонов не позднее {company.palletReturnDays} календарных дней.{tile ? ' Плитка отгружается кратно полному ряду.' : ''}</p>
     </div>
@@ -158,7 +158,7 @@ const schema = {
           <li>• Если обнаружится производственный брак — заменим продукцию или вернём деньги в соответствии с законодательством РБ.</li>
           <li>• Обмен и возврат товара надлежащего качества — в порядке, установленном Законом РБ «О защите прав потребителей».</li>
           <li>• Цвет и фактуру можно заранее посмотреть на выставочном стенде на производстве.</li>
-          <li>• <a href="/stb-i-kachestvo/" class="font-semibold text-graphite underline">Регламент, СТБ и памятка о высолах</a></li>
+          <li>• <a href="/kachestvo/" class="font-semibold text-graphite underline">Качество, хранение и памятка о высолах</a></li>
         </ul>
       </div>
     </div>

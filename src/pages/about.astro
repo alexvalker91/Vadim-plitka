@@ -9,20 +9,20 @@ import { company, categories } from '../lib/data';
 const facts = [
   { icon: 'factory', title: 'Полный цикл', text: 'Сами готовим смесь, формуем, пропариваем и складируем продукцию — напрямую с завода-производителя, без посредников.' },
   { icon: 'steam', title: 'Пропарочная камера', text: 'Обязательная тепловлажностная обработка: камень набирает прочность равномерно, без трещин и высолов от пересыхания.' },
-  { icon: 'shield', title: `Гарантия ${company.warrantyMonths} месяцев`, text: 'Плитка — по СТБ 1071-2007, бортовой камень — по СТБ 1097-2012.' },
+  { icon: 'shield', title: `Гарантия ${company.warrantyMonths} месяцев`, text: 'Отвечаем за свою продукцию: внутренний контроль геометрии и прочности каждой партии.' },
   { icon: 'eye', title: 'Выставочный стенд', text: 'На производстве собраны образцы всех цветов и форм — приезжайте и выберите вживую.' },
 ];
 ---
 <Layout title="О заводе Grait-Bet — производство тротуарной плитки под Минском, технология пропаривания"
-  description="ООО «Грайт-Бет» — завод вибропрессованной тротуарной плитки и бортового камня полного цикла в 12 км от Минска. Пропарочная камера, СТБ, гарантия 36 месяцев, выставочный стенд с образцами."
+  description="ООО «Грайт-Бет» — завод вибропрессованной тротуарной плитки и бортового камня полного цикла в 12 км от Минска. Пропарочная камера, гарантия 36 месяцев, выставочный стенд с образцами."
   crumbs={[{ name: 'О заводе', href: '/about/' }]}>
   <section class="container-x grid gap-8 py-8 lg:grid-cols-2 lg:items-center">
     <div>
       <p class="eyebrow">О заводе</p>
       <h1 class="mt-2 text-3xl sm:text-4xl">Завод тротуарной плитки и бордюров полного цикла под Минском</h1>
       <p class="mt-4 text-lg text-concrete-600">{company.positioning}</p>
-      <p class="mt-4 text-lg text-concrete-600">Выпускаем {categories.map((c) => c.shortName.toLowerCase()).join(', ')} — для частных дворов, дорожек, парковок и объектов благоустройства. Продаём напрямую с завода-производителя по ценам с НДС. Мощность линии — до {company.productionCapacitySqmPerDay} м² в сутки.</p>
-      <a href="/stb-i-kachestvo/" class="mt-4 inline-flex font-semibold text-accent-600 hover:underline">Регламент, качество и СТБ →</a>
+      <p class="mt-4 text-lg text-concrete-600">Выпускаем {categories.map((c) => c.shortName.toLowerCase()).join(', ')} — для частных дворов, дорожек, парковок и объектов благоустройства. Продаём напрямую с завода-производителя по ценам с НДС.</p>
+      <a href="/kachestvo/" class="mt-4 inline-flex font-semibold text-accent-600 hover:underline">Качество и технология →</a>
     </div>
     <Picture src="/images/site/yard.jpg" alt="Склад готовой продукции Grait-Bet: поддоны с тротуарной плиткой" widths={[800, 1600]} sizes="(min-width:1024px) 50vw, 100vw" loading="eager" imgClass="aspect-[4/3] w-full rounded-3xl object-cover" width={1600} height={1200} />
   </section>

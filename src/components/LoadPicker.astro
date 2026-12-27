@@ -6,13 +6,13 @@ import { products, categoryById } from '../lib/data';
 import { formatNumber } from '../lib/format';
 const pick = (slug: string) => products.find((p) => p.slug === slug)!;
 const tabs = [
-  { id: 'garden', label: 'Садовые дорожки и отмостка', icon: 'pin', tile: '60 мм', curb: 'тротуарный борт БРТ 100.200.8',
+  { id: 'garden', label: 'Садовые дорожки и отмостка', icon: 'pin', tile: '60 мм', curb: 'тротуарный борт 1000×200×80',
     text: 'Пешеходная нагрузка: дорожки по участку, отмостка, площадки у беседки и бани. Достаточно плитки 60 мм на песчано-цементное основание и тротуарного бордюра по краям.',
     base: 'Щебень 10–15 см + выравнивающий слой ПЦС 3–5 см', items: ['staryj-gorod-seryj', 'kirpichik-60-krasnyj', 'bort-trotuarnyj-seryj'], calc: { slug: 'staryj-gorod-seryj', curbT: '1' } },
-  { id: 'parking', label: 'Парковка легкового авто и двор', icon: 'truck', tile: '60 мм', curb: 'тротуарный борт БРТ',
+  { id: 'parking', label: 'Парковка легкового авто и двор', icon: 'truck', tile: '60 мм', curb: 'тротуарный борт',
     text: 'Двор и стоянка легкового автомобиля. Плитка 60 мм отлично держит легковой транспорт, если уложена на щебёночно-песчаную подушку с вибротрамбовкой.',
     base: 'Щебень 20–25 см с послойной трамбовкой + ПЦС 3–5 см', items: ['kirpichik-60-seryj', 'staryj-gorod-chernyj-grafit', 'bort-trotuarnyj-chernyj-grafit'], calc: { slug: 'kirpichik-60-seryj', curbT: '1' } },
-  { id: 'truck', label: 'Заезд грузового авто и спецтехники', icon: 'factory', tile: '80 мм', curb: 'дорожный борт БР 100.300.15',
+  { id: 'truck', label: 'Заезд грузового авто и спецтехники', icon: 'factory', tile: '80 мм', curb: 'дорожный борт 1000×300×150',
     text: 'Въезд грузовика, площадки под спецтехнику и коммерческий транспорт. Только «Кирпичик» 80 мм и дорожный борт на бетонном основании.',
     base: 'Щебень 30–40 см + бетонная стяжка под борт + ПЦС', items: ['kirpichik-80-seryj', 'kirpichik-80-sinij', 'bort-dorozhnyj-seryj'], calc: { slug: 'kirpichik-80-seryj', curbD: '1' } },
 ];
@@ -46,7 +46,7 @@ const tabs = [
             <li><a href={`/product/${p.slug}/`} class="card group flex h-full flex-col overflow-hidden hover:border-graphite">
               <Picture src={p.images[0]} alt={p.name} sizes="(min-width:1024px) 20vw, (min-width:640px) 33vw, 100vw" class="block" imgClass="aspect-[4/3] w-full object-cover" width={480} height={360} />
               <span class="flex flex-1 flex-col p-3">
-                <span class="text-xs text-concrete-600">{categoryById(p.category).shortName}{p.marking ? ` · ${p.marking}` : ''}</span>
+                <span class="text-xs text-concrete-600">{categoryById(p.category).shortName}</span>
                 <span class="font-semibold group-hover:text-accent-600">{p.model}, {p.color.toLowerCase()}</span>
                 <span class="mt-auto pt-2 font-bold">{formatNumber(p.price)} руб./{p.unit} <span class="text-xs font-normal text-concrete-600">с НДС</span></span>
               </span>

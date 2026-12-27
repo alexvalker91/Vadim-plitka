@@ -126,7 +126,9 @@ function parseProductPage(html, url) {
     description = [...block.matchAll(/<(p|li)[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => stripTags(m[2])).filter(Boolean);
     if (!description.length) description = [stripTags(block)].filter(Boolean);
   }
-  return { url, title, imageIds: [...new Set(ids)], urlById, description };
+  // Маркировки по СТБ (БР 100.30.15, П 20.10.6 …) на сайте не публикуем — см. CLAUDE.md
+  const noMarks = (t) => t.replace(/\s*\((?:БРТ?|БР|П)\s*\d+[\d.]*\)|\b(?:БРТ?|БР)\s*\d+\.\d+(?:\.\d+)?|\bП\s*\d+\.\d+\.\d+/g, '');
+  return { url, title, imageIds: [...new Set(ids)], urlById, description: description.map(noMarks) };
 }
 
 async function main() {

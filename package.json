@@ -8,7 +8,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "fetch-assets": "node scripts/fetch-assets.mjs",
-    "check-links": "node scripts/check-links.mjs"
+    "check-links": "node scripts/check-links.mjs",
+    "check-redirects": "node scripts/check-redirects.mjs",
+    "import-gallery": "node scripts/import-gallery.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.0",

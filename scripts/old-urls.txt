@@ -1,0 +1,26 @@
+# Все адреса старого сайта grait-bet.by (Deal.by) из его sitemap.xml на 27.12.2026.
+# scripts/check-redirects.mjs проверяет, что каждый из них ведёт 301-редиректом на существующую страницу.
+https://grait-bet.by/
+https://grait-bet.by/about_us
+https://grait-bet.by/contacts
+https://grait-bet.by/g11399502-bort-dorozhnyj-1000300150
+https://grait-bet.by/g11399505-trotuarnaya-plitka-staryj
+https://grait-bet.by/g11399568-trotuarnaya-plitka-kirpichik
+https://grait-bet.by/g11399570-trotuarnaya-plitka-staryj
+https://grait-bet.by/g11399571-trotuarnyj-bort-100020080
+https://grait-bet.by/p245435688-trotuarnaya-plitka-staryj.html
+https://grait-bet.by/p245435692-trotuarnaya-plitka-staryj.html
+https://grait-bet.by/p245435694-trotuarnaya-plitka-kirpichik.html
+https://grait-bet.by/p245435696-bort-trotuarnyj-100020080mm.html
+https://grait-bet.by/p245435730-trotuarnaya-plitka-kirpichik.html
+https://grait-bet.by/p245435755-bort-dorozhnyj-1000300150mm.html
+https://grait-bet.by/p245435758-bort-dorozhnyj-1000300150mm.html
+https://grait-bet.by/p245435812-bort-trotuarnyj-100020080mm.html
+https://grait-bet.by/p245453001-trotuarnaya-plitka-kirpichik.html
+https://grait-bet.by/p245453031-trotuarnaya-plitka-kirpichik.html
+https://grait-bet.by/p245589375-trotuarnaya-plitka-staryj.html
+https://grait-bet.by/p245589377-trotuarnaya-plitka-staryj.html
+https://grait-bet.by/p247574595-trotuarnaya-plitka-kirpichik.html
+https://grait-bet.by/p248067878-trotuarnaya-plitka-staryj.html
+https://grait-bet.by/price_lists
+https://grait-bet.by/product_list

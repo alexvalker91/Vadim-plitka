@@ -1,0 +1,28 @@
+---
+import Layout from '../layouts/Layout.astro';
+import GalleryGrid from '../components/GalleryGrid.astro';
+import Icon from '../components/Icon.astro';
+import { gallery, company, phoneLink, absUrl } from '../lib/data';
+const has = gallery.length > 0;
+const schema = has ? {
+  '@context': 'https://schema.org', '@type': 'ImageGallery', name: 'Наши работы — Grait-Bet', url: absUrl('/galereya/'),
+  image: gallery.map((g) => ({ '@type': 'ImageObject', contentUrl: absUrl(g.src), caption: g.caption || g.alt })),
+} : undefined;
+---
+<Layout title="Наши работы: фото укладки тротуарной плитки и бордюров | Grait-Bet"
+  description="Фотогалерея объектов с тротуарной плиткой «Старый город», «Кирпичик» и бордюрами производства Grait-Bet: дворы, дорожки, парковки и заезды в Минске и Минской области."
+  ogImage={has ? gallery[0].src : undefined} schema={schema} noindex={!has}
+  crumbs={[{ name: 'Наши работы', href: '/galereya/' }]}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Наши работы</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Дворы, дорожки, парковки и заезды, вымощенные плиткой и бордюрами нашего производства. Нажмите на фото, чтобы посмотреть крупно.</p>
+    <div class="mt-8">
+      {has ? <GalleryGrid items={gallery} /> : <p class="card p-6 text-concrete-600">Фотографии объектов скоро появятся. А пока приезжайте посмотреть образцы на выставочном стенде в д. Комсомолец.</p>}
+    </div>
+    <div class="mt-10 flex flex-wrap items-center gap-3 rounded-2xl bg-graphite p-6 text-white">
+      <p class="mr-auto text-xl font-bold">Хотите так же? Посчитаем плитку под ваш участок</p>
+      <a href="/#calculator" class="btn-accent"><Icon name="calc" size={20} />Калькулятор</a>
+      <a href={phoneLink} class="btn-ghost text-white"><Icon name="phone" size={20} />{company.phone.display}</a>
+    </div>
+  </section>
+</Layout>

@@ -1,0 +1,13 @@
+# Настройки ТЕСТОВОЙ витрины на Netlify (на боевом хостинге grait-bet.by этот файл не используется).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Тестовая копия не должна попадать в поиск и конкурировать с grait-bet.by
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

@@ -1,6 +1,6 @@
 ---
 import Icon from './Icon.astro';
-import { company, categories, phoneLink } from '../lib/data';
+import { company, categories, phoneLink, gallery } from '../lib/data';
 const year = new Date().getFullYear();
 ---
 <footer class="bg-graphite text-concrete-200">
@@ -26,8 +26,9 @@ const year = new Date().getFullYear();
         <li><a href="/delivery/" class="hover:text-accent">Доставка</a></li>
         <li><a href="/rassrochka-i-oplata/" class="hover:text-accent">Рассрочка «Халва» и оплата</a></li>
         <li><a href="/ukladka/" class="hover:text-accent">Укладка плитки</a></li>
-        <li><a href="/stb-i-kachestvo/" class="hover:text-accent">Регламент и СТБ</a></li>
+        <li><a href="/kachestvo/" class="hover:text-accent">Качество и технология</a></li>
         <li><a href="/partneram/" class="hover:text-accent">Партнёрам и юрлицам</a></li>
+        {gallery.length > 0 && <li><a href="/galereya/" class="hover:text-accent">Наши работы</a></li>}
         <li><a href="/about/" class="hover:text-accent">О заводе и технологии</a></li>
         <li><a href="/#reviews" class="hover:text-accent">Отзывы</a></li>
         <li><a href="/contacts/" class="hover:text-accent">Контакты и реквизиты</a></li>

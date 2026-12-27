@@ -2,13 +2,8 @@
 import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
 import MaterialsBlock from '../components/MaterialsBlock.astro';
-import { company, categories, productsIn } from '../lib/data';
+import { company } from '../lib/data';
 const q = company.quality;
-const rows = categories.map((c) => {
-  const std = q.standards.find((s) => s.appliesTo.includes(c.id))!;
-  const marks = [...new Set(productsIn(c.id).map((p) => p.marking).filter(Boolean))];
-  return { c, std, marks };
-});
 const efflorescence = [
   'Высолы — это белёсый известковый налёт на поверхности нового бетона. Он появляется, когда влага выносит из бетона на поверхность растворимые соли кальция, которые реагируют с углекислым газом воздуха.',
   'Это естественный процесс для любых изделий на цементе, в том числе плотных вибропрессованных. Временные высолы допустимы и не являются браком: они не влияют на прочность, морозостойкость и долговечность плитки.',
@@ -20,34 +15,17 @@ const handling = [
   { t: 'Хранение', d: 'Поддоны храните на ровной площадке, не более двух ярусов. Не снимайте упаковку до начала укладки. Перед мощением смешивайте камни с 3–4 поддонов.' },
 ];
 const faq = [
-  { q: 'По какому стандарту производится плитка?', a: 'Тротуарная плитка — по СТБ 1071-2007 «Плиты бетонные тротуарные», бортовой камень — по СТБ 1097-2012 «Камни бетонные и железобетонные бортовые».' },
+  { q: 'Из чего делается плитка?', a: 'Из портландцемента ПЦ М500 Д0, мытого фракционированного песка, гранитного щебня и УФ-стойких железоокисных пигментов. Формовка на вибропрессе, набор прочности в пропарочной камере.' },
   { q: 'Высолы на плитке — это брак?', a: efflorescence[1] },
-  { q: 'Можно получить документы о качестве?', a: q.protocolOnRequest },
 ];
 const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) };
 ---
-<Layout title="Регламент, качество и СТБ: СТБ 1071-2007, СТБ 1097-2012, сырьё, высолы | Grait-Bet"
-  description="Тротуарная плитка Grait-Bet по СТБ 1071-2007 и бортовой камень по СТБ 1097-2012. Сырьё высшего качества: ПЦ М500 Д0, мытый песок, гранитный щебень. Пропарочная камера, правила приёмки и памятка о высолах."
-  crumbs={[{ name: 'Регламент и СТБ', href: '/stb-i-kachestvo/' }]} schema={faqSchema}>
+<Layout title="Качество и технология производства тротуарной плитки: сырьё, пропаривание, высолы | Grait-Bet"
+  description="Как делается плитка Grait-Bet: цемент ПЦ М500 Д0, мытый песок, гранитный щебень, пигменты в массе, вибропресс и пропарочная камера. Правила приёмки и хранения, памятка о высолах на новой плитке."
+  crumbs={[{ name: 'Качество и технология', href: '/kachestvo/' }]} schema={faqSchema}>
   <section class="container-x py-8">
-    <h1 class="text-3xl sm:text-4xl">Регламент, качество и СТБ</h1>
-    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Продукция соответствует государственным стандартам Республики Беларусь. Маркировки изделий — для снабженцев, прорабов и проектировщиков.</p>
-    <div class="mt-8 card overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[560px] text-left text-[15px]">
-          <thead class="bg-graphite text-sm text-white"><tr><th class="px-5 py-3">Продукция</th><th class="px-3 py-3">Стандарт</th><th class="px-5 py-3">Маркировка</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr class="border-t border-concrete-100">
-                <td class="px-5 py-3"><a href={`/catalog/${r.c.slug}/`} class="font-medium hover:text-accent-600">{r.c.name}</a></td>
-                <td class="px-3 py-3"><b>{r.std.code}</b><br /><span class="text-sm text-concrete-600">{r.std.name}</span></td>
-                <td class="px-5 py-3 font-semibold">{r.marks.length ? r.marks.join(', ') : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <h1 class="text-3xl sm:text-4xl">Качество и технология производства</h1>
+    <p class="mt-3 max-w-3xl text-lg text-concrete-600">Из чего и как мы делаем тротуарную плитку и бортовой камень, как принимать и хранить продукцию — и почему на новой плитке иногда появляется белёсый налёт.</p>
   </section>
 
   <MaterialsBlock headingLevel="h2" />
@@ -62,15 +40,14 @@ const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEn
       </ul>
     </div>
     <div class="card p-6">
-      <h2 class="text-2xl">Показатели качества</h2>
+      <h2 class="text-2xl">Контроль качества</h2>
       {q.showOnSite ? (
         <table class="mt-4 w-full text-[15px]"><tbody>
           {q.params.map((p) => <tr class="border-b border-concrete-100 last:border-0"><th class="py-2.5 pr-4 text-left font-normal text-concrete-600">{p.label}</th><td class="py-2.5 text-right font-semibold">{p.value}</td></tr>)}
         </tbody></table>
       ) : (
-        <p class="mt-3 text-concrete-600">Класс прочности, морозостойкость, водопоглощение и истираемость подтверждаются протоколом испытаний на партию.</p>
+        <p class="mt-3 text-concrete-600">Каждую партию проверяем на заводе: геометрию, ровность граней и прочность камня. Плитка ложится ровно, без «ступенек» и широких швов.</p>
       )}
-      <p class="mt-4 rounded-xl bg-concrete-50 p-3 text-sm text-concrete-600">{q.protocolOnRequest}</p>
     </div>
   </section>
 

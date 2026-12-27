@@ -1,13 +1,13 @@
 ---
 import Icon from './Icon.astro';
 import TermsChips from './TermsChips.astro';
-import { company, phoneLink } from '../lib/data';
+import { company, phoneLink, gallery } from '../lib/data';
 type Item = { href: string; label: string; children?: { href: string; label: string; text?: string }[] };
 const buyers = [
   { href: '/delivery/', label: 'Доставка', text: 'Манипулятор, тягач, самовывоз' },
   { href: '/rassrochka-i-oplata/', label: 'Рассрочка «Халва» и оплата', text: 'Касса, QR-код, безнал с НДС' },
   { href: '/ukladka/', label: 'Укладка плитки', text: 'Технология и схемы основания' },
-  { href: '/stb-i-kachestvo/', label: 'Регламент и СТБ', text: 'Сырьё, стандарты, высолы' },
+  { href: '/kachestvo/', label: 'Качество и технология', text: 'Сырьё, пропаривание, высолы' },
   { href: '/partneram/', label: 'Партнёрам', text: 'Прорабам, укладчикам, юрлицам' },
 ];
 const nav: Item[] = [
@@ -15,12 +15,13 @@ const nav: Item[] = [
   { href: '/#calculator', label: 'Калькулятор' },
   { href: '/price/', label: 'Прайс-лист' },
   { href: '/delivery/', label: 'Покупателям', children: buyers },
+  ...(gallery.length ? [{ href: '/galereya/', label: 'Наши работы' }] : []),
   { href: '/about/', label: 'О заводе' },
   { href: '/contacts/', label: 'Контакты' },
 ];
 const current = Astro.url.pathname;
 const active = (h: string) => h !== '/#calculator' && current.startsWith(h);
-const link = 'rounded-lg px-2.5 py-2 text-[15px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-3';
+const link = 'rounded-lg px-2 py-2 text-[14px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-2.5 xl:text-[15px] 2xl:px-3';
 ---
 <header class="sticky top-0 z-40 bg-graphite text-white" x-data="{ menu: false, drop: false }" @keydown.escape.window="menu = false; drop = false">
   <TermsChips variant="bar" />
@@ -33,7 +34,7 @@ const link = 'rounded-lg px-2.5 py-2 text-[15px] font-medium whitespace-nowrap h
         </picture>
         <span class="leading-tight">
           <span class="block text-lg font-bold tracking-tight">{company.brand}</span>
-          <span class="hidden text-xs text-concrete-400 sm:block">Завод плитки и бордюров · 12 км от МКАД</span>
+          <span class="hidden text-xs text-concrete-400 sm:block lg:hidden">Завод плитки и бордюров · 12 км от МКАД</span>
         </span>
       </a>
       <nav class="ml-auto hidden lg:block" aria-label="Основное меню">

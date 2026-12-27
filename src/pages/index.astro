@@ -13,6 +13,7 @@ import LeadForm from '../components/LeadForm.astro';
 import LoadPicker from '../components/LoadPicker.astro';
 import HalvaBlock from '../components/HalvaBlock.astro';
 import MaterialsBlock from '../components/MaterialsBlock.astro';
+import GalleryBlock from '../components/GalleryBlock.astro';
 import { company, products, categories, productsIn, minPrice, phoneLink, absUrl } from '../lib/data';
 import { formatNumber } from '../lib/format';
 
@@ -39,7 +40,7 @@ const itemList = {
       <div>
         <p class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-sm font-medium backdrop-blur"><span class="size-2 rounded-full bg-ok"></span>Прямой производитель · {company.distanceFromMinskKm} км от Минска</p>
         <h1 class="mt-5 text-4xl sm:text-5xl lg:text-6xl">Тротуарная плитка и бордюры <span class="text-accent">от завода</span> — без посредников</h1>
-        <p class="mt-5 max-w-2xl text-lg text-concrete-200 sm:text-xl">Вибропрессованная плитка «Старый город», «Кирпичик» и бортовой камень собственного производства. Сушка в пропарочной камере, соответствие СТБ.</p>
+        <p class="mt-5 max-w-2xl text-lg text-concrete-200 sm:text-xl">Вибропрессованная плитка «Старый город», «Кирпичик» и бортовой камень собственного производства. Обязательная сушка в пропарочной камере.</p>
         <ul class="mt-6 grid gap-3 sm:grid-cols-2">
           {bullets.map((b) => (
             <li class="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 backdrop-blur"><span class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-graphite"><Icon name={b.icon} size={20} /></span><span class="font-medium">{b.text}</span></li>
@@ -97,6 +98,7 @@ const itemList = {
   <TechSteps />
   <MaterialsBlock tone="plain" />
   <Promo />
+  <GalleryBlock />
   <Reviews />
   <DeliveryBlock />
 
