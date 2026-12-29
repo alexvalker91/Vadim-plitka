@@ -1,7 +1,22 @@
-# Grait-Bet — сайт завода тротуарной плитки (grait-bet.by)
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Grait-Bet — сайт завода тротуарной плитки (grait-bet.by)
 
 Собственный сайт ООО «Грайт-Бет» взамен шаблона Deal.by. Производитель вибропрессованной
 тротуарной плитки и бордюров под Минском (д. Комсомолец, 12 км от МКАД).
+
+## Команды
+- `npm run dev` — локально, http://localhost:4321 (заявки не уходят, payload печатается в консоль браузера).
+- `npm run build` — сборка в `dist/` (загружать на хостинг всё содержимое `dist/`, включая `.htaccess`); `npm run preview` — посмотреть сборку.
+- `npm run check-links` — битые внутренние ссылки и картинки, ровно один H1, наличие canonical, дубли `title`, зависимости от deal.by.
+- `npm run check-redirects` — все адреса старого сайта ведут 301 на существующие страницы.
+- `npm run import-gallery -- "/путь"` — добавить фото в галерею «Наши работы».
+- `npm run fetch-assets` — заново скачать фото и описания со старого сайта, пережать в WebP. Перезаписывает `products.json`; качает с `https://grait-bet.by`, поэтому после переключения DNS на новый сайт источника уже не будет.
+
+Тестов, линтера и проверки типов в проекте нет. Проверка изменений: `npm run build && npm run check-links && npm run check-redirects`
+(обе проверки читают готовый `dist/`, без свежей сборки они проверят старую).
 
 ## Стек (не менять без явной просьбы)
 - **Astro 5 (SSG)** — только статическая сборка в `dist/`, без SSR и без адаптеров.
@@ -19,12 +34,26 @@
 | `delivery-areas.json` | способы доставки, 14 направлений с расстоянием от завода (гео-страницы + калькулятор) |
 
 Правила:
-- Цены, тексты товаров, контакты **никогда не хардкодить** в `.astro` — только читать из JSON.
+- Цены, тексты товаров, контакты **никогда не хардкодить** в `.astro` — только читать из JSON (известные исключения — ниже, «Что дублируется»).
 - Цена — число с точкой (`25.80`), выводится через `formatPrice()` из `src/lib/format.ts` как `25,80 руб.`.
 - Поля `sqmPerRow` + `rowsPerPallet` (плитка), `pcsPerPallet` (борт), `weightPerSqm` / `weightPerM` —
   параметры поддона и веса, от них считает калькулятор. Владелец уточняет их под свою матрицу/поддон.
-- Новый товар = новая запись в `products.json` (+ фото `public/images/products/<slug>-1.jpg`).
+- Новый товар в существующей категории = новая запись в `products.json` (+ фото `public/images/products/<slug>-1.jpg`).
   Страница `/product/<slug>/`, sitemap и прайс сгенерируются сами.
+
+## Как устроено
+- **Данные → страницы:** `.astro` не импортируют JSON напрямую, а берут типы и хелперы из `src/lib/data.ts` (новое поле в JSON → добавить в тип там же). Ключи на `_` в JSON — комментарии для владельца.
+- **Данные → клиент:** весь интерактив лежит в одном файле `src/scripts/app.ts` (подключается в `Layout.astro`). На клиенте JSON не читается: компонент сериализует урезанные данные в `x-data` (`Calculator.astro` ← `clientProducts()`, `clientTerms()`). Поле, нужное калькулятору, надо добавить и в `clientProducts()`, и в тип `ClientProduct`.
+- **Связь компонентов:** любая кнопка заявки открывает общую модалку через `$store.lead.show({...})`; карточки товаров и `LoadPicker.astro` подставляют товар в калькулятор событием `calc:select`. Все формы и калькулятор шлют заявку через `sendLead()`.
+- **Постобработка сборки:** интеграция `dealRedirects()` в `astro.config.mjs` заменяет метку `# @@DEAL_REDIRECTS@@` из `public/.htaccess` правилами, построенными из `products.json` (`source.url` товара, `deal` категории, `extraDealGroups`).
+- **Картинки:** `Picture.astro` берёт `<name>.jpg` и подставляет в `srcset` соседние `<name>-480.webp` / `<name>-1000.webp`, если они есть в `public/`.
+
+### Что дублируется и меняется только вместе
+- Цены в тексте: `title` / `description` категорий в `products.json` («от 25,80 руб./м²») и `company.json → seo.defaultDescription` не пересчитываются при изменении `price`.
+- `company.json → topBar` — готовые строки; залог `17 руб.` и `60 дней` в них не подставляются из `palletDepositByn` / `palletReturnDays`.
+- Телефон зашит строкой в сообщениях об ошибках в `src/scripts/app.ts` и `public/api/send-lead.php` (там же email `LEAD_EMAIL`).
+- Цена «Халвы» и форматирование чисел реализованы дважды: `src/lib/data.ts` / `format.ts` (сборка) и `app.ts` (клиент).
+- Категории и товары, зашитые в коде: `bort-trotuarnyj` / `bort-dorozhnyj` в `app.ts`, фильтры в `Catalog.astro`, списки slug в `LoadPicker.astro`. Новая категория требует правок кода.
 
 ## Бизнес-правила завода (v2.0) — соблюдать на всех страницах
 - **Цены указаны с НДС** (`company.json → pricesIncludeVat`, `vatRatePercent: 20`). Возле цен в карточках и прайсе — подпись «Цена с НДС».
@@ -86,18 +115,12 @@
 - `sitemap.xml` и `robots.txt` генерируются эндпоинтами в `src/pages/`.
 - 301-редиректы со старых адресов Deal.by пишутся в `dist/.htaccess` при сборке (`astro.config.mjs`).
 
-## Команды
-- `npm run dev` — локально, http://localhost:4321 (заявки не уходят, payload печатается в консоль браузера).
-- `npm run build` — сборка в `dist/` (загружать на хостинг всё содержимое `dist/`, включая `.htaccess`).
-- `npm run fetch-assets` — заново скачать фото и описания с grait-bet.by (Deal.by), пережать в WebP.
-- `npm run check-links` — после сборки проверяет битые внутренние ссылки и картинки в `dist/`.
-- `npm run check-redirects` — все адреса старого сайта ведут 301 на существующие страницы.
-- `npm run import-gallery -- "/путь"` — добавить фото в галерею «Наши работы».
-
 ## Telegram-заявки
 - Обработчик: `public/api/send-lead.php` (honeypot, проверка Origin, лимит по IP, дубль на email, журнал `leads.log`).
 - Токен и chat_id — константы `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` в начале `send-lead.php`
   ИЛИ файл `api/config.php` на хостинге (из `config.sample.php`, приоритетнее, в git не коммитится). Никогда не в JS.
+- **Рабочий токен — только в `api/config.php`, не в константах.** Тестовая витрина на Netlify (`netlify.toml`, также Cloudflare Pages)
+  PHP не выполняет и отдаёт `.php` из `dist/` как обычный файл: вписанный в `send-lead.php` токен станет виден всем. Формы на витрине не работают.
 - В `npm run dev` PHP не выполняется: заявка печатается в консоль браузера (`src/scripts/app.ts → sendLead`).
 
 ## Карта
