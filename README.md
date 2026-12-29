@@ -12,7 +12,7 @@ npm run build    # сборка в dist/ для хостинга
 ## Где что менять
 | Что | Файл |
 |---|---|
-| Цены, товары, характеристики | `src/data/products.json` (`price`, `oldPrice`) |
+| Цены, товары, характеристики | `catalog/tovary.xlsx` — [инструкция](docs/katalog-excel.md) |
 | Телефон, адрес, реквизиты, режим работы | `src/data/company.json` |
 | Отзывы | `src/data/reviews.json` |
 | Направления доставки | `src/data/delivery-areas.json` |

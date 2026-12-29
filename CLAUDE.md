@@ -13,6 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run check-links` — битые внутренние ссылки и картинки, ровно один H1, наличие canonical, дубли `title`, зависимости от deal.by.
 - `npm run check-redirects` — все адреса старого сайта ведут 301 на существующие страницы.
 - `npm run import-gallery -- "/путь"` — добавить фото в галерею «Наши работы».
+- `npm run import-products [-- --dry-run]` / `npm run export-products` — таблица `catalog/tovary.xlsx` → `products.json` и обратно.
 - `npm run fetch-assets` — заново скачать фото и описания со старого сайта, пережать в WebP. Перезаписывает `products.json`; качает с `https://grait-bet.by`, поэтому после переключения DNS на новый сайт источника уже не будет.
 
 Тестов, линтера и проверки типов в проекте нет. Проверка изменений: `npm run build && npm run check-links && npm run check-redirects`
@@ -38,7 +39,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Цена — число с точкой (`25.80`), выводится через `formatPrice()` из `src/lib/format.ts` как `25,80 руб.`.
 - Поля `sqmPerRow` + `rowsPerPallet` (плитка), `pcsPerPallet` (борт), `weightPerSqm` / `weightPerM` —
   параметры поддона и веса, от них считает калькулятор. Владелец уточняет их под свою матрицу/поддон.
-- Новый товар в существующей категории = новая запись в `products.json` (+ фото `public/images/products/<slug>-1.jpg`).
+- Новый товар в существующей категории = строка в `catalog/tovary.xlsx` + `npm run import-products` (см. «Каталог из Excel»).
   Страница `/product/<slug>/`, sitemap и прайс сгенерируются сами.
 
 ## Как устроено
@@ -49,11 +50,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Картинки:** `Picture.astro` берёт `<name>.jpg` и подставляет в `srcset` соседние `<name>-480.webp` / `<name>-1000.webp`, если они есть в `public/`.
 
 ### Что дублируется и меняется только вместе
-- Цены в тексте: `title` / `description` категорий в `products.json` («от 25,80 руб./м²») и `company.json → seo.defaultDescription` не пересчитываются при изменении `price`.
+- Минимальная цена в текстах пишется как `{minPrice}` (title/description/intro категорий, `seo.defaultDescription`) — подставляет `data.ts`. Числом цену в тексты не вписывать.
 - `company.json → topBar` — готовые строки; залог `17 руб.` и `60 дней` в них не подставляются из `palletDepositByn` / `palletReturnDays`.
 - Телефон зашит строкой в сообщениях об ошибках в `src/scripts/app.ts` и `public/api/send-lead.php` (там же email `LEAD_EMAIL`).
 - Цена «Халвы» и форматирование чисел реализованы дважды: `src/lib/data.ts` / `format.ts` (сборка) и `app.ts` (клиент).
-- Категории и товары, зашитые в коде: `bort-trotuarnyj` / `bort-dorozhnyj` в `app.ts`, фильтры в `Catalog.astro`, списки slug в `LoadPicker.astro`. Новая категория требует правок кода.
+- Категории и товары, зашитые в коде: `bort-trotuarnyj` / `bort-dorozhnyj` в `app.ts`, фильтры в `Catalog.astro`, списки slug в `LoadPicker.astro` (отсутствующий товар там просто пропускается). Новая категория требует правок кода.
 
 ## Бизнес-правила завода (v2.0) — соблюдать на всех страницах
 - **Цены указаны с НДС** (`company.json → pricesIncludeVat`, `vatRatePercent: 20`). Возле цен в карточках и прайсе — подпись «Цена с НДС».
@@ -79,6 +80,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    `halva` — цена `oldPrice ?? price` (без скидки), срок 4–7 мес., платёж = итог ÷ срок.
    Продукция с НДС = `shippedSqm × цена режима` + борт; залог = поддоны × `palletDepositByn` (в обоих режимах).
 5. Вес = м² × `weightPerSqm` + шт × `weightPerM`. Ссылки: `/?pay=halva&months=6#calculator`, `/?product=<slug>`, `/?town=<slug>`.
+
+## Каталог из Excel
+- Владелец правит `catalog/tovary.xlsx` и фото в `catalog/photos/` через веб-интерфейс GitHub; `.github/workflows/catalog.yml` на push в `main` импортирует, проверяет, коммитит `products.json` и выгружает сайт (`scripts/deploy-ftp.sh`). Инструкция — `docs/katalog-excel.md`.
+- Таблица — полный список товаров: импорт переписывает `products.json`. Правили JSON руками → `npm run export-products`, иначе следующий импорт вернёт старые значения.
+- Новое поле товара = колонка в `scripts/lib/catalog.mjs` + чтение в `import-products.mjs` + заполнение в `export-products.mjs`.
+- Удаление (статус «удалить») пишет `products.json → removedProducts`; по нему `astro.config.mjs` строит 301 на категорию. Не чистить вручную.
 
 ## Корзина и заказ (`/korzina/`)
 - `$store.cart` (`app.ts`) хранит в `localStorage` только `slug` + количество (ряды плитки / штуки борта), цены всегда берутся из свежего `products.json`. Повторное добавление товара **заменяет** количество.

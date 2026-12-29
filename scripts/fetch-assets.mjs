@@ -158,6 +158,7 @@ async function main() {
   // 3. Сопоставляем с products.json и качаем фото
   let ok = 0, placeholders = 0;
   for (const product of data.products) {
+    if (!product.source) continue; // товар заведён через Excel, на старом сайте его не было
     const parts = product.source.match.split('|').map(norm);
     const src = parsed.find((x) => parts.every((part) => norm(x.title).includes(part)));
     const images = [];

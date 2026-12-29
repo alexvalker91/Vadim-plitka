@@ -33,6 +33,14 @@ function dealRedirects() {
           const m = p.source?.url?.match(/\/(p\d+)-/);
           if (m) rules.push(`RewriteRule ^${m[1]}(-.*)?\\.html$ /product/${p.slug}/ [R=301,L]`);
         }
+        // Товары, удалённые через Excel (import-products): их адреса → категория
+        for (const r of products.removedProducts || []) {
+          const cat = products.categories.find((c) => c.id === r.category);
+          const to = cat ? `/catalog/${cat.slug}/` : '/catalog/';
+          rules.push(`RewriteRule ^product/${r.slug}/?$ ${to} [R=301,L]`);
+          const m = r.sourceUrl?.match(/\/(p\d+)-/);
+          if (m) rules.push(`RewriteRule ^${m[1]}(-.*)?\\.html$ ${to} [R=301,L]`);
+        }
         // Запасные: любые другие старые карточки и группы Deal.by → каталог
         rules.push('RewriteRule ^p\\d+(-.*)?\\.html$ /catalog/ [R=301,L]', 'RewriteRule ^g\\d+(-[^/]*)?(/.*)?$ /catalog/ [R=301,L]');
         const base = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';

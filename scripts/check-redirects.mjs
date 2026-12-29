@@ -18,6 +18,9 @@ const exists = (p) => {
   return (fs.existsSync(f) && fs.statSync(f).isFile()) || fs.existsSync(path.join(f, 'index.html'));
 };
 const urls = fs.readFileSync(path.join(ROOT, 'scripts/old-urls.txt'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
+// Товары, удалённые через Excel, тоже не должны отдавать 404
+const { removedProducts = [] } = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/products.json'), 'utf8'));
+urls.push(...removedProducts.map((p) => `https://grait-bet.by/product/${p.slug}/`));
 let bad = 0;
 for (const u of urls) {
   const p = new URL(u).pathname;

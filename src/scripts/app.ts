@@ -369,6 +369,8 @@ document.addEventListener('alpine:init', () => {
     fmt, money, pl: plural,
     get cart() { return Alpine.store('cart') as any; },
     init() {
+      // Товары, снятые с сайта после добавления в корзину, убираем
+      this.cart.items = (this.cart.items as CartItem[]).filter((i) => products.some((p) => p.slug === i.slug));
       if (!methods.some((m) => m.id === this.cart.method)) this.cart.method = methods[0].id;
       if (this.cart.months < terms.halvaMin || this.cart.months > terms.halvaMax) this.cart.months = terms.halvaDefault;
       this.$watch('customer', () => this.fixPayment());

@@ -3,6 +3,7 @@ import productsJson from '../data/products.json';
 import reviewsJson from '../data/reviews.json';
 import deliveryJson from '../data/delivery-areas.json';
 import galleryJson from '../data/gallery.json';
+import { formatNumber } from './format';
 
 export type Spec = { label: string; value: string };
 export type Product = {
@@ -19,9 +20,18 @@ export type Category = {
   h1: string; title: string; description: string; intro: string; deal?: string;
 };
 
-export const company = companyJson;
-export const categories = productsJson.categories as Category[];
 export const products = productsJson.products as Product[];
+
+/** {minPrice} в текстах из JSON → актуальная минимальная цена «25,80» (чтобы не устаревала после правки прайса). */
+const withMinPrice = (text: string, list: Product[]) => text.replaceAll('{minPrice}', formatNumber(Math.min(...list.map((p) => p.price))));
+export const categories = (productsJson.categories as Category[]).map((c) => {
+  const list = products.filter((p) => p.category === c.id);
+  return { ...c, title: withMinPrice(c.title, list), description: withMinPrice(c.description, list), intro: withMinPrice(c.intro, list) };
+});
+export const company = {
+  ...companyJson,
+  seo: { ...companyJson.seo, defaultDescription: withMinPrice(companyJson.seo.defaultDescription, products.filter((p) => p.unit === 'м²')) },
+};
 export const customColor = productsJson.customColor;
 export const reviews = reviewsJson.reviews;
 export const delivery = deliveryJson;

@@ -10,7 +10,9 @@
     "fetch-assets": "node scripts/fetch-assets.mjs",
     "check-links": "node scripts/check-links.mjs",
     "check-redirects": "node scripts/check-redirects.mjs",
-    "import-gallery": "node scripts/import-gallery.mjs"
+    "import-gallery": "node scripts/import-gallery.mjs",
+    "export-products": "node scripts/export-products.mjs",
+    "import-products": "node scripts/import-products.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.0",
@@ -19,5 +21,8 @@
     "astro": "^5.18.2",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0"
   }
 }

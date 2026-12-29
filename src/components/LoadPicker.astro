@@ -4,7 +4,8 @@ import Icon from './Icon.astro';
 import Picture from './Picture.astro';
 import { products, categoryById } from '../lib/data';
 import { formatNumber } from '../lib/format';
-const pick = (slug: string) => products.find((p) => p.slug === slug)!;
+// Товар из списка могли удалить через Excel — тогда он просто не показывается
+const pick = (slug: string) => products.find((p) => p.slug === slug);
 const tabs = [
   { id: 'garden', label: 'Садовые дорожки и отмостка', icon: 'pin', tile: '60 мм', curb: 'тротуарный борт 1000×200×80',
     text: 'Пешеходная нагрузка: дорожки по участку, отмостка, площадки у беседки и бани. Достаточно плитки 60 мм на песчано-цементное основание и тротуарного бордюра по краям.',
@@ -42,7 +43,7 @@ const tabs = [
           </div>
         </div>
         <ul class="grid gap-3 sm:grid-cols-3">
-          {t.items.map((slug) => { const p = pick(slug); return (
+          {t.items.flatMap((slug) => { const p = pick(slug); return p ? [(
             <li><a href={`/product/${p.slug}/`} class="card group flex h-full flex-col overflow-hidden hover:border-graphite">
               <Picture src={p.images[0]} alt={p.name} sizes="(min-width:1024px) 20vw, (min-width:640px) 33vw, 100vw" class="block" imgClass="aspect-[4/3] w-full object-cover" width={480} height={360} />
               <span class="flex flex-1 flex-col p-3">
@@ -51,7 +52,7 @@ const tabs = [
                 <span class="mt-auto pt-2 font-bold">{formatNumber(p.price)} руб./{p.unit} <span class="text-xs font-normal text-concrete-600">с НДС</span></span>
               </span>
             </a></li>
-          ); })}
+          )] : []; })}
         </ul>
       </div>
     ))}
