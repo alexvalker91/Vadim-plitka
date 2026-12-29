@@ -4,9 +4,9 @@ import { formatNumber, pluralize } from '../../lib/format';
 import { region, type Region } from './geometry';
 import * as M from './model';
 import { estimate, type PlannerProduct } from './estimate';
-import { patternsFor, pavingSurface, swatch, type Pattern } from './textures';
+import { patternsFor, pavingRelief, pavingSurface, swatch, type Pattern } from './textures';
 import { drawScene, drawSelection, handlesOf, type Camera, type Scene } from './view2d';
-import type { View3d } from './view3d';
+import type { Shot, View3d } from './view3d';
 
 const KEY = 'gb-planner-v2';
 type Point = { x: number; y: number };
@@ -15,6 +15,17 @@ type Gesture =
   | { type: 'resize'; id: number; handle: string; from: M.Item }
   | { type: 'pan'; start: Point; panX: number; panY: number; moved: boolean }
   | { type: 'pinch'; dist: number; mid: Point };
+
+/** Готовые сочетания: показываются только те, чьи товары есть в каталоге */
+const COMBOS = [
+  { name: 'Осень', colors: ['staryj-gorod-korichnevyj', 'staryj-gorod-oranzhevyj'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
+  { name: 'Классика', colors: ['staryj-gorod-seryj', 'staryj-gorod-chernyj-grafit'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
+  { name: 'Шоколад', colors: ['staryj-gorod-korichnevyj', 'staryj-gorod-chernyj-grafit'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
+  { name: 'Светлый двор', colors: ['staryj-gorod-belyj', 'staryj-gorod-seryj'], curb: 'bort-trotuarnyj-seryj', pattern: 'rows' },
+  { name: 'Кирпичный', colors: ['kirpichik-60-krasnyj', 'kirpichik-60-chernyj-grafit'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'herringbone' },
+  { name: 'Парковка', colors: ['kirpichik-80-seryj', 'kirpichik-80-sinij'], curb: 'bort-dorozhnyj-seryj', pattern: 'basket' },
+];
+type Combo = (typeof COMBOS)[number];
 
 const urls = new WeakMap<HTMLCanvasElement, string>();
 const url = (s: { image: HTMLCanvasElement }) => {
@@ -42,7 +53,8 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
 
   const component = {
     ...M.demo(),
-    selected: 0, tab: 'plot', view: '2d', night: false, full: false, busy: false,
+    selected: 0, tab: 'plot', view: '2d', night: false, full: false, busy: false, spinning: false,
+    combos: COMBOS.filter((c) => c.colors.every((s) => tiles.some((p) => p.slug === s))),
     canUndo: false, canRedo: false, toast: '', link: '', added: '',
     models, curbs, kinds: M.KIND_NAMES, fmt: formatNumber, pl: pluralize,
 
@@ -52,8 +64,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       stage = this.$refs.stage;
       let saved: M.Project | null = null;
       try { saved = M.sanitize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { /* начинаем с примера */ }
-      if (saved) this.apply(saved);
-      else { this.curb = curbs[0]?.slug ?? ''; this.fix(); }
+      saved ? this.apply(saved) : this.fix();
       history = [JSON.stringify(this.project())];
       this.openShared();
       window.addEventListener('hashchange', () => this.openShared());
@@ -81,7 +92,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
 
     /* ---------- состояние и история ---------- */
     project(this: any): M.Project {
-      return { field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), model: this.model, colors: [...this.colors], pattern: this.pattern, curb: this.curb, reserve: this.reserve };
+      return { field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), model: this.model, colors: [...this.colors], pattern: this.pattern, curb: this.curb, reserve: this.reserve, fence: this.fence };
     },
     apply(this: any, p: M.Project) {
       Object.assign(this, p);
@@ -146,6 +157,20 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       if (!this.colors.includes(slug)) this.colors = [...this.colors, slug];
       else if (this.colors.length > 1) this.colors = this.colors.filter((s: string) => s !== slug);
       this.commit();
+    },
+    applyCombo(this: any, c: Combo) {
+      this.model = tiles.find((p) => p.slug === c.colors[0])!.model;
+      this.colors = [...c.colors];
+      this.pattern = c.pattern;
+      this.curb = c.curb;
+      this.fix();
+      this.commit();
+    },
+    isCombo(this: any, c: Combo) { return String(this.colors) === String(c.colors) && this.curb === c.curb && this.pattern === c.pattern; },
+    comboThumb(c: Combo) {
+      const list = c.colors.map((s) => tiles.find((p) => p.slug === s)!);
+      const pattern = patternsFor(list[0].category).find((p) => p.id === c.pattern)!;
+      return url(swatch(pattern, list.map((p) => p.colorHex), 0.9, 0.5, 220));
     },
     modelThumb(m: string) {
       const p = tiles.find((t) => t.model === m)!;
@@ -222,7 +247,6 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     },
     reset(this: any) {
       this.apply(M.demo());
-      this.curb = curbs[0]?.slug ?? '';
       this.selected = 0;
       this.fitView();
       this.commit();
@@ -361,25 +385,32 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     zoomBy(this: any, factor: number) { this.zoomAt(factor, { x: stage.clientWidth / 2, y: stage.clientHeight / 2 }); },
     fitView(this: any) {
       zoom = 1; panX = panY = 0;
-      if (this.view === '3d') view3d?.home(this.field);
+      if (this.view === '3d') this.look('overview');
       this.request();
     },
+    /* ---------- ракурсы 3D ---------- */
+    look(this: any, shot: Shot) { this.spinning = false; view3d?.fly(shot); },
+    toggleSpin(this: any) { this.spinning = !this.spinning; view3d?.spin(this.spinning); },
 
     /* ---------- отрисовка ---------- */
     get region(): Region {
       const self = this as any;
       const pick = (f: (i: M.Item) => boolean) => self.items.filter(f).map((i: M.Item) => ({ x: i.x, y: i.y, w: i.w, h: i.h }));
-      const paving = pick(M.isPaving), buildings = pick(M.isBuilding);
-      const key = JSON.stringify([paving, buildings]);
-      if (cache?.key !== key) cache = { key, value: region(paving, buildings) };
+      const paving = pick(M.isPaving), buildings = pick(M.isBuilding), holes = pick(M.isHole);
+      const key = JSON.stringify([paving, buildings, holes]);
+      if (cache?.key !== key) cache = { key, value: region(paving, buildings, holes) };
       return cache!.value;
     },
     scene(this: any): Scene {
+      const pattern: Pattern = this.patternObj;
       const curb = curbs.find((c) => c.slug === this.curb);
       const road = curb?.category === 'bort-dorozhnyj';
       return {
         field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), region: this.region,
         paving: pavingSurface(this.palette[0].category, this.patternObj, this.hexes),
+        // рельеф нужен только в 3D — не считаем его лишний раз
+        get relief() { return pavingRelief(pattern); },
+        fence: this.fence,
         curb: curb ? { color: curb.colorHex, width: road ? 0.15 : 0.08, height: road ? 0.2 : 0.13 } : null,
       };
     },
@@ -409,12 +440,13 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     async setView(this: any, view: '2d' | '3d') {
       if (view === this.view) return;
       this.view = view;
+      if (view === '2d') { view3d?.stop(); this.spinning = false; }
       if (view === '3d' && !view3d) {
         this.busy = true;
         await this.$nextTick();
         try {
           const { create3d } = await import('./view3d');
-          view3d = create3d(this.$refs.host3d);
+          view3d = create3d(this.$refs.host3d, () => { this.spinning = false; });
         } catch (e) {
           console.warn(e);
           this.view = '2d';

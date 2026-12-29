@@ -1,5 +1,5 @@
 // Модель проекта участка: объекты, значения по умолчанию, проверка, ссылка на проект. Единицы — метры.
-export type Kind = 'area' | 'path' | 'house' | 'garage' | 'tree' | 'bush' | 'car';
+export type Kind = 'area' | 'path' | 'house' | 'garage' | 'tree' | 'bush' | 'car' | 'thuja' | 'flowers';
 export type Item = { id: number; kind: Kind; x: number; y: number; w: number; h: number };
 export type Project = {
   field: { w: number; h: number };
@@ -9,41 +9,55 @@ export type Project = {
   pattern: string;
   curb: string;       // slug борта или ''
   reserve: boolean;
+  fence: boolean;     // декорация: забор по краю участка
 };
 
-export const KINDS: Kind[] = ['area', 'path', 'house', 'garage', 'tree', 'bush', 'car'];
-export const KIND_NAMES: Record<Kind, string> = { area: 'Площадка', path: 'Дорожка', house: 'Дом', garage: 'Гараж', tree: 'Дерево', bush: 'Куст', car: 'Машина' };
-export const DEFAULT_SIZE: Record<Kind, [number, number]> = { area: [4, 4], path: [1.2, 6], house: [7, 5], garage: [4, 6], tree: [2.4, 2.4], bush: [0.9, 0.9], car: [2.1, 5] };
+/** Порядок важен: в ссылке на проект вид объекта записан номером, новые добавлять только в конец */
+export const KINDS: Kind[] = ['area', 'path', 'house', 'garage', 'tree', 'bush', 'car', 'thuja', 'flowers'];
+export const KIND_NAMES: Record<Kind, string> = { area: 'Площадка', path: 'Дорожка', house: 'Дом', garage: 'Гараж', tree: 'Дерево', bush: 'Куст', car: 'Машина', thuja: 'Туя', flowers: 'Клумба' };
+export const DEFAULT_SIZE: Record<Kind, [number, number]> = { area: [4, 4], path: [1.2, 6], house: [7, 5], garage: [4, 6], tree: [2.4, 2.4], bush: [0.9, 0.9], car: [2.1, 5], thuja: [0.8, 0.8], flowers: [2.4, 1.2] };
 
 export const isPaving = (i: Item) => i.kind === 'area' || i.kind === 'path';
 export const isBuilding = (i: Item) => i.kind === 'house' || i.kind === 'garage';
-export const isPlant = (i: Item) => i.kind === 'tree' || i.kind === 'bush';
+/** Растения сохраняют круглую форму */
+export const isPlant = (i: Item) => i.kind === 'tree' || i.kind === 'bush' || i.kind === 'thuja';
+/** Клумба вырезает плитку под собой */
+export const isHole = (i: Item) => i.kind === 'flowers';
 /** Порядок наложения на плане: плитка снизу, растения сверху */
-export const layer = (i: Item) => (isPaving(i) ? 0 : i.kind === 'car' ? 1 : isBuilding(i) ? 2 : 3);
+export const layer = (i: Item) => (isPaving(i) ? 0 : isHole(i) ? 1 : i.kind === 'car' ? 2 : isBuilding(i) ? 3 : 4);
 
 export const FIELD_MIN = 6, FIELD_MAX = 30, SIZE_MIN = 0.5, MAX_ITEMS = 60;
 export const round = (n: number) => Math.round(n * 10) / 10;
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 export function demo(): Project {
-  const item = (id: number, kind: Kind, x: number, y: number, w: number, h: number): Item => ({ id, kind, x, y, w, h });
+  let id = 0;
+  const item = (kind: Kind, x: number, y: number, w: number, h: number): Item => ({ id: ++id, kind, x, y, w, h });
   return {
     field: { w: 18, h: 14 },
     items: [
-      item(1, 'house', 1.5, 1, 7.5, 5.5),
-      item(2, 'garage', 12, 1, 4.5, 6),
-      item(3, 'path', 4.5, 6.5, 1.4, 7.5),
-      item(4, 'area', 11.5, 7, 5.5, 7),
-      item(5, 'path', 5.9, 9, 5.6, 1.2),
-      item(6, 'area', 1.5, 6.5, 3, 3),
-      item(7, 'car', 13.2, 8, 2.1, 5),
-      item(8, 'tree', 0.6, 10.2, 2.8, 2.8),
-      item(9, 'tree', 8.2, 11, 2.4, 2.4),
-      item(10, 'bush', 9.6, 1.4, 1, 1),
-      item(11, 'bush', 9.8, 3, 1.2, 1.2),
-      item(12, 'bush', 6.6, 7.2, 0.9, 0.9),
+      item('house', 2, 1, 7.5, 5.5),
+      item('garage', 12, 1, 4.5, 6),
+      item('path', 5, 6.5, 1.5, 7.5),
+      item('area', 11.5, 7, 5.5, 7),
+      item('path', 6.5, 9, 5, 1.4),
+      item('area', 1.6, 6.5, 3.4, 3.6),
+      item('car', 13.2, 8.2, 2.1, 5),
+      item('flowers', 7.2, 7.1, 2.8, 1.3),
+      item('flowers', 7.2, 11, 3.4, 1),
+      item('tree', 1.2, 10.4, 2.8, 2.8),
+      item('tree', 8.4, 11.6, 2.2, 2.2),
+      item('thuja', 0.5, 1.2, 0.9, 0.9),
+      item('thuja', 0.5, 2.6, 0.9, 0.9),
+      item('thuja', 0.5, 4, 0.9, 0.9),
+      item('thuja', 0.5, 5.4, 0.9, 0.9),
+      item('bush', 9.9, 1.2, 1.1, 1.1),
+      item('bush', 10.2, 2.8, 1.3, 1.3),
+      item('bush', 9.9, 4.6, 1, 1),
+      item('bush', 17, 0.3, 0.8, 0.8),
     ],
-    model: '', colors: [], pattern: '', curb: '', reserve: true,
+    model: 'Старый город', colors: ['staryj-gorod-korichnevyj', 'staryj-gorod-oranzhevyj'], pattern: 'rows',
+    curb: 'bort-trotuarnyj-chernyj-grafit', reserve: true, fence: true,
   };
 }
 
@@ -81,23 +95,23 @@ export function sanitize(raw: any): Project | null {
     items.push(item);
   }
   return {
-    field, items, model: s(raw.model), pattern: s(raw.pattern), curb: s(raw.curb), reserve: raw.reserve !== false,
+    field, items, model: s(raw.model), pattern: s(raw.pattern), curb: s(raw.curb), reserve: raw.reserve !== false, fence: raw.fence !== false,
     colors: Array.isArray(raw.colors) ? raw.colors.map(s).filter(Boolean).slice(0, 8) : [],
   };
 }
 
 /** Проект → строка для ссылки (base64url) и обратно */
 export function encode(p: Project): string {
-  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h])];
+  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h]), p.fence ? 1 : 0];
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export function decode(text: string): Project | null {
   try {
     const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-    const [v, w, h, model, colors, pattern, curb, reserve, items] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    const [v, w, h, model, colors, pattern, curb, reserve, items, fence] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
     if (v !== 1) return null;
-    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4] })) });
+    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4] })) });
   } catch {
     return null;
   }
@@ -121,4 +135,24 @@ export function frontSide(b: Item, items: Item[]): { side: Side; along: number }
     check('left', near(p.x + p.w, b.x) || (p.x < b.x && p.x + p.w > b.x), y0, y1);
   }
   return { side: best.side, along: best.along };
+}
+
+/** Участки забора вдоль сторон: там, где к краю участка выходит плитка, остаётся проём */
+export function fenceRuns(items: Item[], field: Project['field']) {
+  const sides: { side: Side; length: number; touches: (p: Item) => boolean; span: (p: Item) => [number, number] }[] = [
+    { side: 'top', length: field.w, touches: (p) => p.y < 0.05, span: (p) => [p.x, p.x + p.w] },
+    { side: 'bottom', length: field.w, touches: (p) => p.y + p.h > field.h - 0.05, span: (p) => [p.x, p.x + p.w] },
+    { side: 'left', length: field.h, touches: (p) => p.x < 0.05, span: (p) => [p.y, p.y + p.h] },
+    { side: 'right', length: field.h, touches: (p) => p.x + p.w > field.w - 0.05, span: (p) => [p.y, p.y + p.h] },
+  ];
+  return sides.map(({ side, length, touches, span }) => {
+    const runs: [number, number][] = [];
+    let at = 0;
+    for (const [a, b] of items.filter((p) => isPaving(p) && touches(p)).map(span).sort((a, b) => a[0] - b[0])) {
+      if (a - at > 0.2) runs.push([at, a]);
+      at = Math.max(at, b);
+    }
+    if (length - at > 0.2) runs.push([at, length]);
+    return { side, length, runs };
+  });
 }

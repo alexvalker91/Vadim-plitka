@@ -8,15 +8,19 @@ export type Region = { cells: Rect[]; area: number; edges: Edge[]; edgeLength: n
 const uniq = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 1000) / 1000))].sort((a, b) => a - b);
 const has = (r: Rect, x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
 
-/** Мощёная часть = объединение paving за вычетом построек. Вдоль стен построек борт не ставится. */
-export function region(paving: Rect[], buildings: Rect[]): Region {
-  const all = [...paving, ...buildings];
+/**
+ * Мощёная часть = объединение paving минус постройки и вырезы (клумбы).
+ * Вдоль стен построек борт не ставится, вокруг вырезов — ставится.
+ */
+export function region(paving: Rect[], buildings: Rect[], holes: Rect[] = []): Region {
+  const all = [...paving, ...buildings, ...holes];
   const xs = uniq(all.flatMap((r) => [r.x, r.x + r.w]));
   const ys = uniq(all.flatMap((r) => [r.y, r.y + r.h]));
   // 0 — пусто, 1 — плитка, 2 — постройка
   const grid = xs.slice(1).map((x1, i) => ys.slice(1).map((y1, j) => {
     const cx = (xs[i] + x1) / 2, cy = (ys[j] + y1) / 2;
-    return buildings.some((r) => has(r, cx, cy)) ? 2 : paving.some((r) => has(r, cx, cy)) ? 1 : 0;
+    if (buildings.some((r) => has(r, cx, cy))) return 2;
+    return !holes.some((r) => has(r, cx, cy)) && paving.some((r) => has(r, cx, cy)) ? 1 : 0;
   }));
   const cells: Rect[] = [];
   const edges: Edge[] = [];
