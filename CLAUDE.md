@@ -44,7 +44,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Как устроено
 - **Данные → страницы:** `.astro` не импортируют JSON напрямую, а берут типы и хелперы из `src/lib/data.ts` (новое поле в JSON → добавить в тип там же). Ключи на `_` в JSON — комментарии для владельца.
 - **Данные → клиент:** весь интерактив лежит в одном файле `src/scripts/app.ts` (подключается в `Layout.astro`). На клиенте JSON не читается: компонент сериализует урезанные данные в `x-data` (`Calculator.astro` ← `clientProducts()`, `clientTerms()`). Поле, нужное калькулятору, надо добавить и в `clientProducts()`, и в тип `ClientProduct`.
-- **Связь компонентов:** любая кнопка заявки открывает общую модалку через `$store.lead.show({...})`; карточки товаров и `LoadPicker.astro` подставляют товар в калькулятор событием `calc:select`. Все формы и калькулятор шлют заявку через `sendLead()`.
+- **Связь компонентов:** любая кнопка заявки открывает общую модалку через `$store.lead.show({...})`; карточки товаров и `LoadPicker.astro` подставляют товар в калькулятор событием `calc:select`. Все формы, калькулятор и корзина шлют заявку через `sendLead()`.
 - **Постобработка сборки:** интеграция `dealRedirects()` в `astro.config.mjs` заменяет метку `# @@DEAL_REDIRECTS@@` из `public/.htaccess` правилами, построенными из `products.json` (`source.url` товара, `deal` категории, `extraDealGroups`).
 - **Картинки:** `Picture.astro` берёт `<name>.jpg` и подставляет в `srcset` соседние `<name>-480.webp` / `<name>-1000.webp`, если они есть в `public/`.
 
@@ -80,9 +80,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    Продукция с НДС = `shippedSqm × цена режима` + борт; залог = поддоны × `palletDepositByn` (в обоих режимах).
 5. Вес = м² × `weightPerSqm` + шт × `weightPerM`. Ссылки: `/?pay=halva&months=6#calculator`, `/?product=<slug>`, `/?town=<slug>`.
 
+## Корзина и заказ (`/korzina/`)
+- `$store.cart` (`app.ts`) хранит в `localStorage` только `slug` + количество (ряды плитки / штуки борта), цены всегда берутся из свежего `products.json`. Повторное добавление товара **заменяет** количество.
+- Добавляют: калькулятор (`Добавить в заказ`) и страница товара (`В корзину`). Расчёт строки у калькулятора и корзины общий — `makeLine()`.
+- Оплаты на сайте нет: заказ уходит письмом (и в Telegram), менеджер перезванивает и принимает оплату. Способы оплаты — `company.json → order.payments` (id `halva` включает полные цены; `customers` — физлицо / юрлицо).
+- `send-lead.php`, тип `cart`: проверяет ФИО, состав и согласие, присваивает номер `GB-ггммдд-NNNN`. Суммы считает браузер — менеджер их проверяет; при автоматической онлайн-оплате сумму придётся пересчитывать на сервере.
+- `/politika/` — черновик политики персональных данных; при изменении набора собираемых данных править и её.
+
 ## Структура страниц
 `/`, `/catalog/`, `/catalog/<категория>/`, `/product/<slug>/`, `/price/`, `/delivery/`, `/delivery/<город>/` (14 гео-страниц из `delivery-areas.json`),
-`/rassrochka-i-oplata/`, `/ukladka/` (SVG-схемы: `BaseSection.astro`, `LayoutPatterns.astro`), `/kachestvo/`, `/partneram/`, `/galereya/`, `/about/`, `/contacts/`.
+`/rassrochka-i-oplata/`, `/ukladka/` (SVG-схемы: `BaseSection.astro`, `LayoutPatterns.astro`), `/kachestvo/`, `/partneram/`, `/galereya/`, `/about/`, `/contacts/`, `/korzina/` (noindex, не в sitemap), `/politika/`.
 Меню «Покупателям» — выпадающее (`Header.astro`). Новая страница → добавить в меню, футер и `sitemap.xml.ts`.
 
 ## Фотогалерея «Наши работы»

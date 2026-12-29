@@ -57,6 +57,7 @@ export const clientProducts = () =>
     sqmPerRow: p.sqmPerRow ?? null, rowsPerPallet: p.rowsPerPallet ?? null, pcsPerPallet: p.pcsPerPallet ?? null,
     weight: p.weightPerSqm ?? p.weightPerM ?? null,
     type: categoryById(p.category).type,
+    image: p.images[0]?.replace(/\.jpg$/, '-480.webp') ?? '',
   }));
 
 /** Константы завода для клиента (калькулятор). */
@@ -65,6 +66,10 @@ export const clientTerms = () => ({
   palletReturnDays: company.palletReturnDays,
   halvaMin: company.halvaMinMonths, halvaMax: company.halvaMaxMonths, halvaDefault: company.halvaDefaultMonths,
 });
+
+/** Способы оплаты в корзине (company.json → order.payments). */
+export type OrderPayment = { id: string; label: string; hint: string; customers: string[] };
+export const orderPayments = company.order.payments as OrderPayment[];
 
 /** Ссылки на отзывы: если владелец не вписал прямую ссылку — поиск по картам. */
 export const reviewLinks = {

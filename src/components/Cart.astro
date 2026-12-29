@@ -1,0 +1,175 @@
+---
+// Корзина и оформление заказа. Логика — src/scripts/app.ts → cartPage, хранилище — $store.cart.
+import Icon from './Icon.astro';
+import { clientProducts, clientTerms, orderPayments, delivery, company, phoneLink } from '../lib/data';
+const methods = delivery.methods.map(({ id, short, trucks }) => ({ id, short, trucks }));
+const init = `cartPage(${JSON.stringify(clientProducts())}, ${JSON.stringify(methods)}, ${JSON.stringify(clientTerms())}, ${JSON.stringify(orderPayments)})`;
+const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite text-sm text-white';
+const legend = 'flex items-center gap-2 text-lg font-bold';
+const radio = 'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3';
+---
+<div x-data={init} x-cloak>
+  <!-- Заказ отправлен -->
+  <div x-show="status === 'ok'" class="card mx-auto max-w-2xl p-6 text-center sm:p-10" role="status">
+    <div class="mx-auto grid size-16 place-items-center rounded-full bg-ok/15 text-ok"><Icon name="check" size={34} /></div>
+    <h2 class="mt-4 text-2xl">Заказ отправлен</h2>
+    <p x-show="order" class="mt-3 text-lg">Номер заказа: <b class="whitespace-nowrap" x-text="order"></b></p>
+    <p class="mt-3 text-concrete-600">{company.order.nextStep}</p>
+    <p class="mt-3">Срочно? <a href={phoneLink} class="font-semibold underline">{company.phone.display}</a></p>
+    <a href="/catalog/" class="btn-light mt-6">Вернуться в каталог</a>
+  </div>
+
+  <!-- Пустая корзина -->
+  <div x-show="status !== 'ok' && !lines.length" class="card mx-auto max-w-2xl p-6 text-center sm:p-10">
+    <p class="text-xl font-bold">В корзине пока пусто</p>
+    <p class="mt-2 text-concrete-600">Посчитайте плитку и бордюры в калькуляторе или выберите товар в каталоге.</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-3">
+      <a href="/#calculator" class="btn-accent"><Icon name="calc" size={20} />Калькулятор</a>
+      <a href="/catalog/" class="btn-light">Каталог</a>
+    </div>
+  </div>
+
+  <form x-show="status !== 'ok' && lines.length" @submit.prevent="submit" class="grid gap-6 lg:grid-cols-[1fr_380px] lg:items-start" novalidate>
+    <div class="card grid min-w-0 gap-8 p-4 sm:p-7">
+      <!-- 1. Товары -->
+      <fieldset class="min-w-0">
+        <legend class={legend}><span class={step}>1</span>Ваш заказ</legend>
+        <ul class="mt-3 grid gap-3">
+          <template x-for="l in lines" :key="l.p.slug">
+            <li class="grid grid-cols-[4rem_1fr] gap-3 rounded-xl border border-concrete-200 p-3 sm:grid-cols-[5rem_1fr_auto]">
+              <img :src="l.p.image" alt="" width="80" height="80" class="size-16 rounded-lg object-cover sm:size-20" />
+              <div class="min-w-0">
+                <a :href="`/product/${l.p.slug}/`" class="font-semibold hover:text-accent-600" x-text="l.p.name"></a>
+                <p class="text-sm text-concrete-600" x-text="`Цвет: ${l.p.color} · ${fmt(l.unit)} руб./${l.p.unit} с НДС`"></p>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  <button type="button" class="grid size-10 place-items-center rounded-lg border border-concrete-200 text-xl hover:border-graphite" @click="cart.set(l.p.slug, (l.rows ?? l.q) - 1)" :disabled="(l.rows ?? l.q) <= 1" :class="(l.rows ?? l.q) <= 1 && 'opacity-40'" aria-label="Уменьшить">−</button>
+                  <input type="number" inputmode="numeric" min="1" step="1" class="input min-h-10 w-20 px-2 py-1 text-center" :value="l.rows ?? l.q" @change="$event.target.value > 0 ? cart.set(l.p.slug, +$event.target.value) : ($event.target.value = l.rows ?? l.q)" :aria-label="l.rows ? 'Количество рядов' : 'Количество, шт.'" />
+                  <button type="button" class="grid size-10 place-items-center rounded-lg border border-concrete-200 text-xl hover:border-graphite" @click="cart.set(l.p.slug, (l.rows ?? l.q) + 1)" aria-label="Увеличить">+</button>
+                  <span class="text-sm text-concrete-600" x-text="l.rows ? `${pl(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м²` : 'шт. (пог. м)'"></span>
+                </div>
+              </div>
+              <div class="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:flex-col sm:items-end">
+                <b class="whitespace-nowrap" x-text="money(l.sum)"></b>
+                <button type="button" class="min-h-10 text-sm text-concrete-600 underline hover:text-sale" @click="cart.remove(l.p.slug)">Удалить</button>
+              </div>
+            </li>
+          </template>
+        </ul>
+        <p class="mt-3 text-sm"><a href="/#calculator" class="font-semibold underline">Добавить ещё через калькулятор</a></p>
+      </fieldset>
+
+      <!-- 2. Получение -->
+      <fieldset class="min-w-0">
+        <legend class={legend}><span class={step}>2</span>Транспорт и адрес</legend>
+        <div class="mt-3 grid gap-2">
+          <template x-for="m in methods" :key="m.id">
+            <label class={radio} :class="cart.method === m.id ? 'border-graphite' : 'border-concrete-200'">
+              <input type="radio" name="method" :value="m.id" x-model="cart.method" class="size-5 accent-[#1e2226]" />
+              <span class="font-medium" x-text="m.short"></span>
+            </label>
+          </template>
+        </div>
+        <div x-show="cart.method !== 'pickup'" class="mt-3 sm:max-w-sm">
+          <label class="label" for="cart-town">Населённый пункт <span class="text-sale">*</span></label>
+          <input id="cart-town" x-model="cart.town" list="cart-towns" class="input" maxlength="100" placeholder="Начните вводить название" autocomplete="address-level2" />
+          <datalist id="cart-towns">
+            {delivery.areas.map((a) => <option value={a.name} />)}
+          </datalist>
+        </div>
+        <p class="mt-3 text-sm font-semibold text-graphite-700">Стоимость доставки рассчитывается менеджером отдельно под ваш тоннаж и адрес.</p>
+      </fieldset>
+
+      <!-- 3. Покупатель -->
+      <fieldset class="min-w-0">
+        <legend class={legend}><span class={step}>3</span>Ваши данные</legend>
+        <div class="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Тип покупателя">
+          <button type="button" role="radio" class="chip" :class="customer === 'person' && 'chip-active'" :aria-checked="customer === 'person'" @click="customer = 'person'">Физлицо</button>
+          <button type="button" role="radio" class="chip" :class="customer === 'company' && 'chip-active'" :aria-checked="customer === 'company'" @click="customer = 'company'">Юрлицо или ИП</button>
+        </div>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <div x-show="customer === 'company'">
+            <label class="label" for="cart-org">Название организации или ИП <span class="text-sale">*</span></label>
+            <input id="cart-org" x-model="org" class="input" maxlength="150" autocomplete="organization" />
+          </div>
+          <div x-show="customer === 'company'">
+            <label class="label" for="cart-unp">УНП <span class="text-sale">*</span></label>
+            <input id="cart-unp" x-model="unp" class="input" inputmode="numeric" maxlength="9" />
+          </div>
+          <div>
+            <label class="label" for="cart-last">Фамилия <span class="text-sale">*</span></label>
+            <input id="cart-last" x-model="lastName" class="input" maxlength="60" autocomplete="family-name" />
+          </div>
+          <div>
+            <label class="label" for="cart-first">Имя <span class="text-sale">*</span></label>
+            <input id="cart-first" x-model="firstName" class="input" maxlength="60" autocomplete="given-name" />
+          </div>
+          <div>
+            <label class="label" for="cart-middle">Отчество</label>
+            <input id="cart-middle" x-model="middleName" class="input" maxlength="60" autocomplete="additional-name" />
+          </div>
+          <div>
+            <label class="label" for="cart-phone">Телефон <span class="text-sale">*</span></label>
+            <input id="cart-phone" :value="phone" @input="onPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" placeholder="+375 (29) 000-00-00" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="label" for="cart-comment">Комментарий</label>
+            <textarea id="cart-comment" x-model="comment" class="input min-h-24" rows="3" maxlength="1000" placeholder="Адрес участка, удобное время звонка"></textarea>
+          </div>
+        </div>
+        <div class="absolute -left-[9999px]" aria-hidden="true"><label>Сайт <input x-model="website" tabindex="-1" autocomplete="off" name="website" /></label></div>
+      </fieldset>
+
+      <!-- 4. Оплата -->
+      <fieldset class="min-w-0">
+        <legend class={legend}><span class={step}>4</span>Как будете платить</legend>
+        <div class="mt-3 grid gap-2">
+          <template x-for="x in payments" :key="x.id">
+            <label class={radio} :class="cart.payment === x.id ? 'border-graphite' : 'border-concrete-200'">
+              <input type="radio" name="payment" :value="x.id" x-model="cart.payment" class="size-5 shrink-0 accent-[#1e2226]" />
+              <span><span class="block font-medium" x-text="x.label"></span><span class="text-sm text-concrete-600" x-text="x.hint"></span></span>
+            </label>
+          </template>
+        </div>
+        <div x-show="halva" class="mt-3">
+          <p class="text-sm font-semibold">Срок рассрочки, месяцев</p>
+          <div class="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Срок рассрочки, месяцев">
+            <template x-for="m in monthsList" :key="m">
+              <button type="button" role="radio" class="chip" :class="cart.months === m && 'chip-active'" :aria-checked="cart.months === m" @click="cart.months = m" x-text="m"></button>
+            </template>
+          </div>
+        </div>
+        <p class="mt-3 text-sm text-concrete-600">Оплачивать сейчас ничего не нужно: сначала менеджер подтвердит заказ.</p>
+      </fieldset>
+    </div>
+
+    <!-- Итог -->
+    <aside class="min-w-0 rounded-2xl bg-graphite p-5 text-white sm:p-7 lg:sticky lg:top-28">
+      <p class="text-sm font-semibold tracking-wider text-concrete-400 uppercase">Итого</p>
+      <div class="mt-3 flex items-end justify-between gap-3">
+        <span class="text-concrete-200">Продукция<br /><span class="text-xs text-concrete-400" x-text="halva ? 'полная цена с НДС' : 'цена с НДС'"></span></span>
+        <span class="text-3xl font-bold whitespace-nowrap text-accent" x-text="money(total)"></span>
+      </div>
+      <p x-show="saving > 0" class="mt-1 text-right text-sm text-concrete-400">Экономия по акции: <b class="text-white" x-text="money(saving)"></b></p>
+      <p x-show="halva" class="mt-2 flex justify-between gap-2 text-sm"><span>Ежемесячно, <span x-text="cart.months"></span> мес.</span><b x-text="`≈ ${money(halvaMonthly)}`"></b></p>
+      <div class="mt-4 rounded-xl border border-white/15 p-3">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-sm">Залог за поддоны <span class="text-concrete-400" x-text="`(${pallets} × ${terms.palletDeposit} руб.)`"></span></span>
+          <b class="whitespace-nowrap" x-text="money(deposit)"></b>
+        </div>
+        <p class="mt-1.5 text-xs leading-relaxed text-concrete-400">Возвращается при возврате целых поддонов ({company.palletSize}) не позднее {company.palletReturnDays} календарных дней.</p>
+      </div>
+      <p class="mt-3 text-sm text-concrete-200">Вес партии ≈ <span x-text="fmt(tons, 1)"></span> т<span x-show="truck" x-text="`, ${truck}`"></span>. Доставка в сумму не входит.</p>
+
+      <label class="mt-4 flex cursor-pointer items-start gap-3 text-sm">
+        <input type="checkbox" x-model="consent" class="mt-0.5 size-5 shrink-0 accent-[#f29a2e]" />
+        <span>Согласен на обработку персональных данных согласно <a href="/politika/" target="_blank" class="underline">политике</a></span>
+      </label>
+      <p x-show="error" x-text="error" class="mt-3 rounded-lg bg-sale/20 px-3 py-2 text-sm" role="alert"></p>
+      <button type="submit" class="btn-accent mt-4 w-full" :disabled="status === 'sending'">
+        <span x-show="status !== 'sending'">Оформить заказ</span><span x-show="status === 'sending'">Отправляем…</span>
+      </button>
+      <p class="mt-2 text-xs text-concrete-400">Вес ориентировочный и зависит от партии.</p>
+    </aside>
+  </form>
+  <noscript><p>Для оформления заказа включите JavaScript или позвоните: {company.phone.display}</p></noscript>
+</div>

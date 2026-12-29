@@ -1,6 +1,6 @@
 <?php
 /**
- * Приём заявок с сайта grait-bet.by → Telegram + e-mail.
+ * Приём заявок и заказов из корзины с сайта grait-bet.by → Telegram + e-mail.
  *
  * НАСТРОЙКА (один раз):
  *   1. Создайте бота у @BotFather → получите токен вида 123456789:AA...
@@ -21,6 +21,8 @@ const ALLOWED_HOSTS      = ['grait-bet.by', 'www.grait-bet.by'];
 const RATE_LIMIT         = 5;            // заявок с одного IP...
 const RATE_WINDOW        = 600;          // ...за 10 минут
 const MIN_FILL_SECONDS   = 3;            // быстрее — это бот
+
+date_default_timezone_set('Europe/Minsk');
 
 $cfg = [
     'token'  => TELEGRAM_BOT_TOKEN,
@@ -53,7 +55,7 @@ if ($originHost === '' || ($originHost !== $selfHost && !in_array($originHost, $
     respond(403, ['ok' => false, 'error' => 'Forbidden']);
 }
 
-$raw = file_get_contents('php://input', false, null, 0, 20000);
+$raw = file_get_contents('php://input', false, null, 0, 40000);
 $in = json_decode($raw ?: '', true);
 if (!is_array($in)) $in = $_POST;
 
@@ -78,34 +80,58 @@ if (count($hits) >= RATE_LIMIT) respond(429, ['ok' => false, 'error' => 'Сли�
 $hits[] = $now;
 @file_put_contents($rateFile, implode(',', $hits), LOCK_EX);
 
-$types = ['callback' => 'Обратный звонок', 'order' => 'Заказ', 'estimate' => 'Расчёт из калькулятора', 'question' => 'Вопрос'];
+$types = ['callback' => 'Обратный звонок', 'order' => 'Заказ', 'estimate' => 'Расчёт из калькулятора', 'question' => 'Вопрос', 'cart' => 'Заказ'];
 $type     = $field('type', 20);
 $typeName = $types[$type] ?? 'Заявка';
 $name     = $field('name', 60);
 $phone    = $field('phone', 30);
 $comment  = $field('comment', 1000);
 $product  = $field('product', 200);
-$estimate = $field('estimate', 3000);
+$estimate = $field('estimate', 8000);
 $page     = $field('page', 200);
 
 $digits = preg_replace('/\D/', '', $phone);
 if (strlen($digits) < 9 || strlen($digits) > 15) respond(422, ['ok' => false, 'error' => 'Проверьте номер телефона']);
 
+// Заказ из корзины: обязательны фамилия, имя, состав и согласие на обработку данных
+$isCart = $type === 'cart';
+$fio = trim(implode(' ', array_filter([$field('lastName', 60), $field('firstName', 60), $field('middleName', 60)], fn($v) => $v !== '')));
+$org = $field('org', 150);
+$unp = $field('unp', 20);
+$order = '';
+if ($isCart) {
+    if ($field('lastName', 60) === '' || $field('firstName', 60) === '') respond(422, ['ok' => false, 'error' => 'Укажите фамилию и имя']);
+    if ($estimate === '') respond(422, ['ok' => false, 'error' => 'Корзина пуста']);
+    if (($in['consent'] ?? false) !== true) respond(422, ['ok' => false, 'error' => 'Нужно согласие на обработку персональных данных']);
+    $order = 'GB-' . date('ymd') . '-' . random_int(1000, 9999);
+}
+
 $h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$lines = ["🧱 <b>{$h($typeName)}</b> с сайта grait-bet.by", ''];
+$lines = ["🧱 <b>{$h($typeName)}" . ($order !== '' ? " № {$order}" : '') . "</b> с сайта grait-bet.by", ''];
+if ($fio !== '')      $lines[] = '👤 <b>ФИО:</b> ' . $h($fio);
+if ($org !== '')      $lines[] = '🏢 <b>Организация:</b> ' . $h($org) . ($unp !== '' ? ', УНП ' . $h($unp) : '');
 $lines[] = '📞 <b>Телефон:</b> ' . $h($phone);
 if ($name !== '')     $lines[] = '👤 <b>Имя:</b> ' . $h($name);
 if ($product !== '')  $lines[] = '📦 <b>Товар:</b> ' . $h($product);
-if ($estimate !== '') { $lines[] = ''; $lines[] = '🧮 <b>Смета:</b>'; $lines[] = $h($estimate); }
+if ($estimate !== '') { $lines[] = ''; $lines[] = $isCart ? '🛒 <b>Заказ:</b>' : '🧮 <b>Смета:</b>'; $lines[] = $h($estimate); }
 if ($comment !== '')  { $lines[] = ''; $lines[] = '💬 ' . $h($comment); }
 $lines[] = '';
 $lines[] = '🔗 ' . $h($page ?: '/') . ' · ' . date('d.m.Y H:i');
 $text = implode("\n", $lines);
 
-$sentTg = false;
-if ($cfg['token'] !== '' && $cfg['chat'] !== '') {
+// Telegram принимает не больше 4096 символов — длинный заказ делим по строкам
+$chunks = [''];
+foreach ($lines as $line) {
+    foreach (mb_str_split($line, 3900) ?: [''] as $part) {
+        $last = count($chunks) - 1;
+        if (mb_strlen($chunks[$last]) + mb_strlen($part) + 1 > 3900) $chunks[] = $part;
+        else $chunks[$last] .= ($chunks[$last] === '' ? '' : "\n") . $part;
+    }
+}
+
+$sendTg = function (string $msg) use ($cfg): bool {
     $url = 'https://api.telegram.org/bot' . $cfg['token'] . '/sendMessage';
-    $post = http_build_query(['chat_id' => $cfg['chat'], 'text' => $text, 'parse_mode' => 'HTML', 'disable_web_page_preview' => 1]);
+    $post = http_build_query(['chat_id' => $cfg['chat'], 'text' => $msg, 'parse_mode' => 'HTML', 'disable_web_page_preview' => 1]);
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $post, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
@@ -116,14 +142,21 @@ if ($cfg['token'] !== '' && $cfg['chat'] !== '') {
         $res = @file_get_contents($url, false, stream_context_create(['http' => ['method' => 'POST', 'header' => 'Content-Type: application/x-www-form-urlencoded', 'content' => $post, 'timeout' => 10]]));
         $code = $res ? 200 : 0;
     }
-    $sentTg = $code === 200 && is_string($res) && strpos($res, '"ok":true') !== false;
+    return $code === 200 && is_string($res) && strpos($res, '"ok":true') !== false;
+};
+
+$sentTg = false;
+if ($cfg['token'] !== '' && $cfg['chat'] !== '') {
+    $sentTg = true;
+    foreach ($chunks as $chunk) $sentTg = $sendTg($chunk) && $sentTg;
 }
 
 // Дублируем на почту
 $sentMail = false;
 if ($cfg['email'] !== '') {
     $plain = html_entity_decode(strip_tags($text), ENT_QUOTES, 'UTF-8');
-    $subject = '=?UTF-8?B?' . base64_encode("{$typeName}: {$phone}") . '?=';
+    $title = $order !== '' ? "Заказ {$order}: {$fio}, {$phone}" : "{$typeName}: {$phone}";
+    $subject = mb_encode_mimeheader($title, 'UTF-8', 'B', "\r\n");
     $host = $selfHost ?: 'grait-bet.by';
     $headers = implode("\r\n", [
         'MIME-Version: 1.0',
@@ -138,4 +171,4 @@ if ($cfg['email'] !== '') {
 @file_put_contents(__DIR__ . '/leads.log', date('c') . "\t" . str_replace(["\n", "\t"], [' | ', ' '], strip_tags($text)) . "\n", FILE_APPEND | LOCK_EX);
 
 if (!$sentTg && !$sentMail) respond(502, ['ok' => false, 'error' => 'Не удалось отправить заявку. Позвоните нам: +375 (29) 852-51-51']);
-respond(200, ['ok' => true]);
+respond(200, $order !== '' ? ['ok' => true, 'order' => $order] : ['ok' => true]);

@@ -65,6 +65,10 @@ const link = 'rounded-lg px-2 py-2 text-[14px] font-medium whitespace-nowrap hov
           <span class="block text-xs text-concrete-400">Пн–Пт 8–19, Сб 10–15</span>
         </div>
         <button type="button" class="btn-accent hidden min-h-11 py-2 text-[15px] whitespace-nowrap sm:inline-flex lg:hidden 2xl:inline-flex" @click="$store.lead.show({ title: 'Заказать звонок', type: 'callback' })">Перезвоните мне</button>
+        <a href="/korzina/" class="relative grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 hover:bg-white/20" :aria-label="`Корзина, позиций: ${$store.cart.count}`" aria-label="Корзина">
+          <Icon name="cart" size={20} />
+          <span x-show="$store.cart.count" x-cloak x-text="$store.cart.count" class="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-bold text-graphite" aria-hidden="true"></span>
+        </a>
         <a href={phoneLink} class="grid size-11 place-items-center rounded-xl bg-white/10 md:hidden" aria-label={`Позвонить ${company.phone.display}`}><Icon name="phone" size={20} /></a>
         <button type="button" class="grid size-11 place-items-center rounded-xl bg-white/10 lg:hidden" @click="menu = !menu" :aria-expanded="menu" aria-controls="mobile-menu" aria-label="Меню">
           <span x-show="!menu"><Icon name="menu" /></span>

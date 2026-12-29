@@ -1,0 +1,14 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Cart from '../components/Cart.astro';
+import TermsChips from '../components/TermsChips.astro';
+---
+<Layout title="Корзина и оформление заказа | Grait-Bet"
+  description="Корзина Grait-Bet: проверьте плитку и бордюры, выберите транспорт и способ оплаты и отправьте заказ менеджеру."
+  noindex crumbs={[{ name: 'Корзина', href: '/korzina/' }]}>
+  <section class="container-x py-8">
+    <h1 class="text-3xl sm:text-4xl">Корзина</h1>
+    <TermsChips class="mt-4" />
+    <div class="mt-6"><Cart /></div>
+  </section>
+</Layout>

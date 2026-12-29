@@ -6,7 +6,7 @@ export const GET: APIRoute = () => {
   const lastmod = productsJson.updatedAt;
   const urls: [string, string][] = [
     ['/', '1.0'], ['/catalog/', '0.9'], ['/price/', '0.8'], ['/delivery/', '0.8'], ['/rassrochka-i-oplata/', '0.7'],
-    ['/ukladka/', '0.7'], ['/kachestvo/', '0.6'], ['/partneram/', '0.6'], ['/about/', '0.6'], ['/contacts/', '0.6'],
+    ['/ukladka/', '0.7'], ['/kachestvo/', '0.6'], ['/partneram/', '0.6'], ['/about/', '0.6'], ['/contacts/', '0.6'], ['/politika/', '0.2'],
     ...(gallery.length ? [['/galereya/', '0.7'] as [string, string]] : []),
     ...delivery.areas.map((a) => [`/delivery/${a.slug}/`, '0.7'] as [string, string]),
     ...categories.map((c) => [`/catalog/${c.slug}/`, '0.9'] as [string, string]),

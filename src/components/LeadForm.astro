@@ -31,7 +31,7 @@ const uid = Math.random().toString(36).slice(2, 8);
       <span x-show="status !== 'sending'">{button}</span>
       <span x-show="status === 'sending'" x-cloak>Отправляем…</span>
     </button>
-    <p class:list={['text-xs', dark ? 'text-concrete-400' : 'text-concrete-600']}>Перезвоним в рабочее время. Нажимая кнопку, вы соглашаетесь на обработку персональных данных для связи с вами.</p>
+    <p class:list={['text-xs', dark ? 'text-concrete-400' : 'text-concrete-600']}>Перезвоним в рабочее время. Нажимая кнопку, вы соглашаетесь на <a href="/politika/" target="_blank" class="underline">обработку персональных данных</a> для связи с вами.</p>
   </form>
   <div x-show="status === 'ok'" x-cloak class="py-6 text-center" role="status">
     <div class="mx-auto grid size-16 place-items-center rounded-full bg-ok/15 text-ok">

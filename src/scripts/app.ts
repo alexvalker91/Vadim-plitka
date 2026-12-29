@@ -4,7 +4,7 @@ type ClientProduct = {
   slug: string; category: string; model: string; name: string; color: string; colorHex: string;
   thickness: number | null; unit: string; price: number; oldPrice: number | null;
   sqmPerRow: number | null; rowsPerPallet: number | null; pcsPerPallet: number | null;
-  weight: number | null; type: 'tile' | 'curb';
+  weight: number | null; type: 'tile' | 'curb'; image: string;
 };
 type Area = { slug: string; name: string; distanceKm: number };
 type Truck = { maxTons: number; name: string };
@@ -21,14 +21,44 @@ const fmt = (n: number, d = 2) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/\u00a0/g, ' ');
 const money = (n: number) => `${fmt(n)} руб.`;
 
+/* ---------- Общий расчёт строк (калькулятор и корзина) ---------- */
+/** Цена за единицу: в рассрочку «Халва» — полная, без акционной скидки */
+const unitPrice = (p: ClientProduct, halva: boolean) => (halva && p.oldPrice ? p.oldPrice : p.price);
+/** n — ряды для плитки, штуки для борта */
+function makeLine(p: ClientProduct, n: number, halva: boolean): Line {
+  const tile = p.type === 'tile';
+  const q = tile ? +(n * (p.sqmPerRow || 0)).toFixed(2) : n;
+  const unit = unitPrice(p, halva);
+  const perPallet = tile ? p.rowsPerPallet : p.pcsPerPallet;
+  return {
+    p, q, unit, rows: tile ? n : undefined,
+    sum: r2(q * unit), old: p.oldPrice ? r2(q * p.oldPrice) : 0,
+    pallets: perPallet ? Math.ceil(n / perPallet) : 0,
+    kg: (p.weight || 0) * q,
+  };
+}
+const lineText = (l: Line) => l.rows
+  ? `• ${l.p.name}: ${l.rows} ${plural(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.unit)} = ${money(l.sum)}`
+  : `• ${l.p.name}: ${l.q} шт. (пог. м) × ${fmt(l.unit)} = ${money(l.sum)}`;
+function truckFor(method: Method | undefined, tons: number) {
+  const trucks = method?.trucks ?? [];
+  if (!tons || !trucks.length) return '';
+  const fit = trucks.find((x) => tons <= x.maxTons);
+  if (fit) return fit.name;
+  const max = trucks[trucks.length - 1];
+  const n = Math.ceil(tons / max.maxTons);
+  return `${n} ${plural(n, 'рейс', 'рейса', 'рейсов')}: ${max.name}`;
+}
+
 /* ---------- Отправка заявок ---------- */
 export type LeadPayload = {
-  type: 'callback' | 'order' | 'estimate' | 'question';
+  type: 'callback' | 'order' | 'estimate' | 'question' | 'cart';
   name?: string; phone: string; comment?: string; product?: string; estimate?: string;
   page?: string; website?: string; ts?: number;
+  lastName?: string; firstName?: string; middleName?: string; org?: string; unp?: string; consent?: boolean;
 };
 
-async function sendLead(payload: LeadPayload): Promise<{ ok: boolean; message?: string }> {
+async function sendLead(payload: LeadPayload): Promise<{ ok: boolean; message?: string; order?: string }> {
   const { ts, ...rest } = payload;
   const body = { ...rest, page: location.pathname, elapsed: ts ? Date.now() - ts : undefined };
   if (import.meta.env.DEV) {
@@ -37,7 +67,7 @@ async function sendLead(payload: LeadPayload): Promise<{ ok: boolean; message?: 
     console.log(body);
     console.groupEnd();
     await new Promise((r) => setTimeout(r, 500));
-    return { ok: true };
+    return { ok: true, order: body.type === 'cart' ? 'GB-DEV-0000' : undefined };
   }
   try {
     const res = await fetch('/api/send-lead.php', {
@@ -46,7 +76,7 @@ async function sendLead(payload: LeadPayload): Promise<{ ok: boolean; message?: 
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    return res.ok && data.ok ? { ok: true } : { ok: false, message: data.error };
+    return res.ok && data.ok ? { ok: true, order: data.order } : { ok: false, message: data.error };
   } catch {
     return { ok: false };
   }
@@ -71,7 +101,47 @@ function maskPhone(v: string) {
   return out;
 }
 
+const CART_KEY = 'gb-cart-v1';
+type CartItem = { slug: string; n: number };
+
 document.addEventListener('alpine:init', () => {
+  /* ---------- Корзина (хранится в браузере клиента) ----------
+   * Только slug и количество (ряды / штуки): цены всегда берутся из свежего products.json.
+   * Повторное добавление того же товара ЗАМЕНЯЕТ количество, а не суммирует. */
+  Alpine.store('cart', {
+    items: [] as CartItem[],
+    method: 'manipulator', town: '', payment: 'epos', months: 0,
+    init() {
+      this.load();
+      Alpine.effect(() => {
+        const data = JSON.stringify({ items: this.items, method: this.method, town: this.town, payment: this.payment, months: this.months });
+        try { localStorage.setItem(CART_KEY, data); } catch { /* приватный режим */ }
+      });
+      window.addEventListener('storage', (e) => { if (e.key === CART_KEY) this.load(); });
+    },
+    load() {
+      try {
+        const d = JSON.parse(localStorage.getItem(CART_KEY) || 'null');
+        if (!d) return;
+        const items = (Array.isArray(d.items) ? d.items : []).filter((i: CartItem) => i && typeof i.slug === 'string' && Number.isInteger(i.n) && i.n > 0);
+        if (JSON.stringify(items) !== JSON.stringify(this.items)) this.items = items;
+        for (const k of ['method', 'town', 'payment'] as const) if (typeof d[k] === 'string') this[k] = d[k];
+        if (Number.isInteger(d.months)) this.months = d.months;
+      } catch { /* повреждённые данные — начинаем с пустой корзины */ }
+    },
+    get count() { return this.items.length; },
+    qty(slug: string) { return this.items.find((i) => i.slug === slug)?.n || 0; },
+    set(slug: string, n: number) {
+      n = Math.min(99999, Math.floor(n));
+      if (!(n > 0)) return this.remove(slug);
+      const item = this.items.find((i) => i.slug === slug);
+      if (item) item.n = n;
+      else this.items.push({ slug, n });
+    },
+    remove(slug: string) { this.items = this.items.filter((i) => i.slug !== slug); },
+    clear() { this.items = []; },
+  });
+
   Alpine.store('lead', {
     open: false,
     title: 'Быстрый заказ / консультация',
@@ -143,7 +213,7 @@ document.addEventListener('alpine:init', () => {
       months: terms.halvaDefault,
       get monthsList() { const a: number[] = []; for (let m = terms.halvaMin; m <= terms.halvaMax; m++) a.push(m); return a; },
       /** Цена за единицу в выбранном режиме оплаты */
-      unit(p: ClientProduct) { return this.pay === 'halva' && p.oldPrice ? p.oldPrice : p.price; },
+      unit(p: ClientProduct) { return unitPrice(p, this.pay === 'halva'); },
       town: areas[0]?.slug || '',
       phone: '', name: '', website: '', ts: Date.now(),
       status: 'idle' as 'idle' | 'sending' | 'ok' | 'error', error: '',
@@ -172,23 +242,12 @@ document.addEventListener('alpine:init', () => {
       },
       perimeterToCurb() { this.curbT.m = Math.ceil(this.perimeter); },
       tileLine(): Line | null {
-        const p = this.tile;
-        if (!p || !this.rows) return null;
-        return {
-          p, q: this.shippedSqm, rows: this.rows, unit: this.unit(p),
-          sum: r2(this.shippedSqm * this.unit(p)), old: p.oldPrice ? r2(this.shippedSqm * p.oldPrice) : 0,
-          pallets: p.rowsPerPallet ? Math.ceil(this.rows / p.rowsPerPallet) : 0,
-          kg: (p.weight || 0) * this.shippedSqm,
-        };
+        return this.tile && this.rows ? makeLine(this.tile, this.rows, this.pay === 'halva') : null;
       },
       curbLine(slug: string, m: number | string): Line | null {
         const p = products.find((x) => x.slug === slug);
         const pcs = Math.ceil(this.num(m) - 1e-9);
-        if (!p || !pcs) return null;
-        return {
-          p, q: pcs, unit: this.unit(p), sum: r2(pcs * this.unit(p)), old: p.oldPrice ? r2(pcs * p.oldPrice) : 0,
-          pallets: p.pcsPerPallet ? Math.ceil(pcs / p.pcsPerPallet) : 0, kg: (p.weight || 0) * pcs,
-        };
+        return p && pcs ? makeLine(p, pcs, this.pay === 'halva') : null;
       },
       get lines() {
         return [this.tileLine(), this.curbLine(this.curbT.slug, this.curbT.m), this.curbLine(this.curbD.slug, this.curbD.m)].filter(Boolean) as Line[];
@@ -204,21 +263,28 @@ document.addEventListener('alpine:init', () => {
       get halvaMonthly() { return this.months ? r2(this.total / this.months) : 0; },
       get payLabel() { return this.pay === 'halva' ? `Рассрочка по карте «Халва» на ${this.months} мес. (цены без учёта скидки)` : 'Карта / наличные / E-POS / QR-код'; },
       get methodObj() { return methods.find((m) => m.id === this.method)!; },
-      get truck() {
-        const t = this.tons, trucks = this.methodObj.trucks;
-        if (!t || !trucks.length) return '';
-        const fit = trucks.find((x) => t <= x.maxTons);
-        if (fit) return fit.name;
-        const max = trucks[trucks.length - 1];
-        const n = Math.ceil(t / max.maxTons);
-        return `${n} ${plural(n, 'рейс', 'рейса', 'рейсов')}: ${max.name}`;
+      get truck() { return truckFor(this.methodObj, this.tons); },
+      townOther: '',
+      get townName() {
+        return this.town === 'other' ? this.townOther.trim() : this.areas.find((a) => a.slug === this.town)?.name || '';
       },
-      get townName() { return this.areas.find((a) => a.slug === this.town)?.name || ''; },
+      /* Добавление расчёта в корзину */
+      addedKey: '',
+      get linesKey() { return JSON.stringify(this.lines.map((l) => [l.p.slug, l.rows ?? l.q])); },
+      get isAdded() { return this.addedKey !== '' && this.addedKey === this.linesKey; },
+      addToCart() {
+        if (!this.lines.length) return;
+        const cart = Alpine.store('cart') as any;
+        for (const l of this.lines) cart.set(l.p.slug, l.rows ?? l.q);
+        cart.method = this.method;
+        cart.town = this.townName;
+        if (this.pay === 'halva') { cart.payment = 'halva'; cart.months = this.months; }
+        else if (cart.payment === 'halva') cart.payment = 'epos';
+        this.addedKey = this.linesKey;
+      },
       fmt, money, pl: plural,
       get summary() {
-        const rows = this.lines.map((l) => l.rows
-          ? `• ${l.p.name}: ${l.rows} ${plural(l.rows, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.unit)} = ${money(l.sum)}`
-          : `• ${l.p.name}: ${l.q} шт. (пог. м) × ${fmt(l.unit)} = ${money(l.sum)}`);
+        const rows = this.lines.map(lineText);
         return [
           `Оплата: ${this.payLabel}`,
           this.mode === 'dims' ? `Площадка: ${fmt(this.num(this.length), 1)} × ${fmt(this.num(this.width), 1)} м = ${fmt(this.baseSqm)} м², периметр ${fmt(this.perimeter, 1)} м` : `Площадь: ${fmt(this.baseSqm)} м²`,
@@ -266,6 +332,113 @@ document.addEventListener('alpine:init', () => {
       },
     };
   });
+
+  /* ---------- «В корзину» на странице товара ---------- */
+  Alpine.data('addToCart', (p: { slug: string; sqmPerRow: number | null }) => ({
+    slug: p.slug,
+    value: (p.sqmPerRow ? 20 : 10) as number | string,
+    added: false,
+    /** Ряды для плитки, штуки для борта */
+    get n() {
+      const v = parseFloat(String(this.value).replace(',', '.'));
+      if (!(v > 0)) return 0;
+      return Math.ceil(v / (p.sqmPerRow || 1) - 1e-9);
+    },
+    get hint() {
+      if (!this.n) return 'Укажите количество';
+      return p.sqmPerRow
+        ? `${this.n} ${plural(this.n, 'полный ряд', 'полных ряда', 'полных рядов')} = ${fmt(+(this.n * p.sqmPerRow).toFixed(2))} м²`
+        : `${this.n} шт. (пог. м)`;
+    },
+    init() { this.$watch('value', () => { this.added = false; }); },
+    add() {
+      if (!this.n) return;
+      (Alpine.store('cart') as any).set(p.slug, this.n);
+      this.added = true;
+    },
+  }));
+
+  /* ---------- Корзина и оформление заказа ---------- */
+  type Payment = { id: string; label: string; hint: string; customers: string[] };
+  Alpine.data('cartPage', (products: ClientProduct[], methods: Method[], terms: Terms, payments: Payment[]) => ({
+    methods, terms,
+    customer: 'person' as 'person' | 'company',
+    org: '', unp: '', lastName: '', firstName: '', middleName: '', phone: '', comment: '',
+    consent: false, website: '', ts: Date.now(),
+    status: 'idle' as 'idle' | 'sending' | 'ok' | 'error', error: '', order: '',
+    fmt, money, pl: plural,
+    get cart() { return Alpine.store('cart') as any; },
+    init() {
+      if (!methods.some((m) => m.id === this.cart.method)) this.cart.method = methods[0].id;
+      if (this.cart.months < terms.halvaMin || this.cart.months > terms.halvaMax) this.cart.months = terms.halvaDefault;
+      this.$watch('customer', () => this.fixPayment());
+      this.fixPayment();
+    },
+    get payments() { return payments.filter((x) => x.customers.includes(this.customer)); },
+    fixPayment() { if (!this.payments.some((x) => x.id === this.cart.payment)) this.cart.payment = this.payments[0].id; },
+    get halva() { return this.cart.payment === 'halva'; },
+    get monthsList() { const a: number[] = []; for (let m = terms.halvaMin; m <= terms.halvaMax; m++) a.push(m); return a; },
+    get lines(): Line[] {
+      return (this.cart.items as CartItem[]).flatMap((i) => {
+        const p = products.find((x) => x.slug === i.slug);
+        return p ? [makeLine(p, i.n, this.halva)] : [];
+      });
+    },
+    get total() { return r2(this.lines.reduce((s, l) => s + l.sum, 0)); },
+    get saving() { return this.halva ? 0 : r2(this.lines.reduce((s, l) => s + (l.old ? l.old - l.sum : 0), 0)); },
+    get pallets() { return this.lines.reduce((s, l) => s + l.pallets, 0); },
+    get deposit() { return this.pallets * terms.palletDeposit; },
+    get tons() { return this.lines.reduce((s, l) => s + l.kg, 0) / 1000; },
+    get methodObj() { return methods.find((m) => m.id === this.cart.method) || methods[0]; },
+    get truck() { return truckFor(this.methodObj, this.tons); },
+    get halvaMonthly() { return this.cart.months ? r2(this.total / this.cart.months) : 0; },
+    onPhone(e: Event) { this.phone = maskPhone((e.target as HTMLInputElement).value); },
+    get summary() {
+      const pay = payments.find((x) => x.id === this.cart.payment)!;
+      return [
+        ...this.lines.map(lineText),
+        `Итого продукция с НДС: ${money(this.total)}`,
+        `Поддонов ${terms.palletSize}: ${this.pallets}, залог ${money(this.deposit)} (возвратный, до ${terms.palletReturnDays} дней)`,
+        `Вес партии: ~${fmt(this.tons, 1)} т`,
+        `Получение: ${this.methodObj.short}${this.truck ? ' — ' + this.truck : ''}`,
+        this.cart.method !== 'pickup' ? `Населённый пункт: ${this.cart.town.trim()}` : '',
+        this.cart.method !== 'pickup' ? 'Доставка в сумму не входит — рассчитать.' : '',
+        `Оплата: ${pay.label}`,
+        this.halva ? `Платёж по «Халве»: ~${money(this.halvaMonthly)}/мес. × ${this.cart.months} мес. (цены без скидки)` : '',
+      ].filter(Boolean).join('\n');
+    },
+    validate() {
+      if (!this.lines.length) return 'Корзина пуста';
+      if (this.cart.method !== 'pickup' && !this.cart.town.trim()) return 'Укажите населённый пункт доставки';
+      if (this.customer === 'company' && !this.org.trim()) return 'Укажите название организации или ИП';
+      if (this.customer === 'company' && !/^\d{9}$/.test(this.unp.trim())) return 'УНП — это 9 цифр';
+      if (!this.lastName.trim() || !this.firstName.trim()) return 'Укажите фамилию и имя';
+      if (!phoneValid(this.phone)) return 'Укажите номер телефона, чтобы мы могли перезвонить';
+      if (!this.consent) return 'Отметьте согласие на обработку персональных данных';
+      return '';
+    },
+    async submit() {
+      this.error = this.validate();
+      if (this.error) return;
+      this.status = 'sending';
+      const company = this.customer === 'company';
+      const res = await sendLead({
+        type: 'cart', estimate: this.summary, phone: this.phone, comment: this.comment.trim(),
+        lastName: this.lastName.trim(), firstName: this.firstName.trim(), middleName: this.middleName.trim(),
+        org: company ? this.org.trim() : '', unp: company ? this.unp.trim() : '',
+        consent: this.consent, website: this.website, ts: this.ts,
+      });
+      if (!res.ok) {
+        this.status = 'error';
+        this.error = res.message || 'Не удалось отправить. Позвоните: +375 (29) 852-51-51';
+        return;
+      }
+      this.order = res.order || '';
+      this.status = 'ok';
+      this.cart.clear();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+  }));
 
   /* ---------- Фильтры каталога ---------- */
   Alpine.data('catalog', (initialCat = 'all') => ({
