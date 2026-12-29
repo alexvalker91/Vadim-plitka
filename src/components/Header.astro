@@ -7,12 +7,12 @@ const buyers = [
   { href: '/delivery/', label: 'Доставка', text: 'Манипулятор, тягач, самовывоз' },
   { href: '/rassrochka-i-oplata/', label: 'Рассрочка «Халва» и оплата', text: 'Касса, QR-код, безнал с НДС' },
   { href: '/ukladka/', label: 'Укладка плитки', text: 'Технология и схемы основания' },
-  { href: '/ukladka/konstruktor/', label: 'Конструктор участка', text: 'Ваш двор в 2D и 3D' },
   { href: '/kachestvo/', label: 'Качество и технология', text: 'Сырьё, пропаривание, высолы' },
   { href: '/partneram/', label: 'Партнёрам', text: 'Прорабам, укладчикам, юрлицам' },
 ];
 const nav: Item[] = [
   { href: '/catalog/', label: 'Каталог' },
+  { href: '/ukladka/konstruktor/', label: 'Конструктор' },
   { href: '/#calculator', label: 'Калькулятор' },
   { href: '/price/', label: 'Прайс-лист' },
   { href: '/delivery/', label: 'Покупателям', children: buyers },
@@ -21,8 +21,9 @@ const nav: Item[] = [
   { href: '/contacts/', label: 'Контакты' },
 ];
 const current = Astro.url.pathname;
-const active = (h: string) => h !== '/#calculator' && current.startsWith(h);
-const link = 'rounded-lg px-2 py-2 text-[14px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-2.5 xl:text-[15px] 2xl:px-3';
+// на странице конструктора не подсвечиваем ещё и «Укладку плитки»
+const active = (h: string) => h !== '/#calculator' && current.startsWith(h) && !(h === '/ukladka/' && current.startsWith('/ukladka/konstruktor'));
+const link = 'rounded-lg px-1.5 py-2 text-[14px] font-medium whitespace-nowrap hover:bg-white/10 xl:px-2 xl:text-[15px] min-[1720px]:px-3';
 ---
 <header class="sticky top-0 z-40 bg-graphite text-white" x-data="{ menu: false, drop: false }" @keydown.escape.window="menu = false; drop = false">
   <TermsChips variant="bar" />
@@ -65,7 +66,7 @@ const link = 'rounded-lg px-2 py-2 text-[14px] font-medium whitespace-nowrap hov
           <a href={phoneLink} class="block text-lg font-bold whitespace-nowrap hover:text-accent">{company.phone.display}</a>
           <span class="block text-xs text-concrete-400">Пн–Пт 8–19, Сб 10–15</span>
         </div>
-        <button type="button" class="btn-accent hidden min-h-11 py-2 text-[15px] whitespace-nowrap sm:inline-flex lg:hidden 2xl:inline-flex" @click="$store.lead.show({ title: 'Заказать звонок', type: 'callback' })">Перезвоните мне</button>
+        <button type="button" class="btn-accent hidden min-h-11 py-2 text-[15px] whitespace-nowrap sm:inline-flex lg:hidden min-[1720px]:inline-flex" @click="$store.lead.show({ title: 'Заказать звонок', type: 'callback' })">Перезвоните мне</button>
         <a href="/korzina/" class="relative grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 hover:bg-white/20" :aria-label="`Корзина, позиций: ${$store.cart.count}`" aria-label="Корзина">
           <Icon name="cart" size={20} />
           <span x-show="$store.cart.count" x-cloak x-text="$store.cart.count" class="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-bold text-graphite" aria-hidden="true"></span>

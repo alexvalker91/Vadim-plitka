@@ -46,8 +46,9 @@ const itemList = {
             <li class="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 backdrop-blur"><span class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-graphite"><Icon name={b.icon} size={20} /></span><span class="font-medium">{b.text}</span></li>
           ))}
         </ul>
-        <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-          <a href="#calculator" class="btn-accent text-lg"><Icon name="calc" />Рассчитать стоимость с доставкой</a>
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <a href="/ukladka/konstruktor/" class="btn-accent text-lg"><Icon name="ruler" />Конструктор участка в 3D</a>
+          <a href="#calculator" class="btn-light text-lg"><Icon name="calc" />Рассчитать стоимость с доставкой</a>
           <a href="#catalog" class="btn-ghost text-lg text-white">Смотреть каталог</a>
         </div>
       </div>

@@ -134,7 +134,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## UX
 - Mobile-first: ~80% клиентов со смартфона. Сначала верстаем под 360 px, потом `md:`/`lg:`.
-- Липкая нижняя панель на мобильных (`src/components/MobileBar.astro`): Позвонить / Калькулятор / Telegram / Viber.
+- Липкая нижняя панель на мобильных (`src/components/MobileBar.astro`): Позвонить / Конструктор / Калькулятор / Telegram / Viber.
 - Цвета: графит `#1E2226`, бетонные серые, акцент янтарно-оранжевый для CTA (`--color-accent`).
 
 ## SEO
