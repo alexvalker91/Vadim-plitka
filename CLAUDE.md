@@ -23,6 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Astro 5 (SSG)** — только статическая сборка в `dist/`, без SSR и без адаптеров.
 - **Tailwind CSS 4** через `@tailwindcss/vite`, токены темы — в `src/styles/global.css` (`@theme`).
 - **Alpine.js** для интерактива (калькулятор, фильтры каталога, модалка, галерея). Никаких React/Vue/SPA.
+- **Three.js** — только для 3D-вида конструктора участка, отдельным ленивым чанком.
 - Хостинг: белорусский виртуальный хостинг (Apache + PHP). Заявки — `public/api/send-lead.php`.
 - Сайт не должен зависеть от `deal.by`: все картинки лежат локально в `public/images/`.
 
@@ -94,9 +95,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `send-lead.php`, тип `cart`: проверяет ФИО, состав и согласие, присваивает номер `GB-ггммдд-NNNN`. Суммы считает браузер — менеджер их проверяет; при автоматической онлайн-оплате сумму придётся пересчитывать на сервере.
 - `/politika/` — черновик политики персональных данных; при изменении набора собираемых данных править и её.
 
+## Конструктор участка (`/ukladka/konstruktor/`)
+- `src/scripts/planner/`, подключается только на этой странице (не через `app.ts`):
+  `model.ts` (объекты, пример по умолчанию, проверка данных, ссылка `#p=…`), `geometry.ts` (объединение площадок минус постройки → площадь и контур бордюра),
+  `estimate.ts` (расчёт как в калькуляторе), `textures.ts` (раскладки и фактуры рисуются кодом, общие для 2D и 3D),
+  `view2d.ts` (canvas), `view3d.ts` (Three.js, `import()` при открытии 3D), `planner.ts` (Alpine-компонент).
+- Новый вид объекта: `model.ts` (тип, имя, размер), отрисовка в `view2d.ts` и `view3d.ts`, кнопка в `konstruktor.astro`.
+- Раскладка повторяется с периодом `tile` (м) — при новой схеме он должен быть кратен рисунку, иначе на площадках появятся швы. Схема «Старого города» условная.
+- Проект хранится в `localStorage` (`gb-planner-v2`). При «В корзину» ссылка на проект попадает в `$store.cart.project` и в письмо заказа.
+- Всё из `localStorage` и ссылки проходит `sanitize()`: при новом поле проекта дописать его там и в `encode`/`decode`.
+
 ## Структура страниц
 `/`, `/catalog/`, `/catalog/<категория>/`, `/product/<slug>/`, `/price/`, `/delivery/`, `/delivery/<город>/` (14 гео-страниц из `delivery-areas.json`),
-`/rassrochka-i-oplata/`, `/ukladka/` (SVG-схемы: `BaseSection.astro`, `LayoutPatterns.astro`), `/kachestvo/`, `/partneram/`, `/galereya/`, `/about/`, `/contacts/`, `/korzina/` (noindex, не в sitemap), `/politika/`.
+`/rassrochka-i-oplata/`, `/ukladka/` (SVG-схемы: `BaseSection.astro`, `LayoutPatterns.astro`), `/kachestvo/`, `/partneram/`, `/galereya/`, `/about/`, `/contacts/`, `/korzina/` (noindex, не в sitemap), `/politika/`, `/ukladka/konstruktor/`.
 Меню «Покупателям» — выпадающее (`Header.astro`). Новая страница → добавить в меню, футер и `sitemap.xml.ts`.
 
 ## Фотогалерея «Наши работы»

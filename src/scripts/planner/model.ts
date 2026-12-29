@@ -1,0 +1,124 @@
+// Модель проекта участка: объекты, значения по умолчанию, проверка, ссылка на проект. Единицы — метры.
+export type Kind = 'area' | 'path' | 'house' | 'garage' | 'tree' | 'bush' | 'car';
+export type Item = { id: number; kind: Kind; x: number; y: number; w: number; h: number };
+export type Project = {
+  field: { w: number; h: number };
+  items: Item[];
+  model: string;      // модель плитки из каталога
+  colors: string[];   // slug товаров (несколько = смесь поровну)
+  pattern: string;
+  curb: string;       // slug борта или ''
+  reserve: boolean;
+};
+
+export const KINDS: Kind[] = ['area', 'path', 'house', 'garage', 'tree', 'bush', 'car'];
+export const KIND_NAMES: Record<Kind, string> = { area: 'Площадка', path: 'Дорожка', house: 'Дом', garage: 'Гараж', tree: 'Дерево', bush: 'Куст', car: 'Машина' };
+export const DEFAULT_SIZE: Record<Kind, [number, number]> = { area: [4, 4], path: [1.2, 6], house: [7, 5], garage: [4, 6], tree: [2.4, 2.4], bush: [0.9, 0.9], car: [2, 4.4] };
+
+export const isPaving = (i: Item) => i.kind === 'area' || i.kind === 'path';
+export const isBuilding = (i: Item) => i.kind === 'house' || i.kind === 'garage';
+export const isPlant = (i: Item) => i.kind === 'tree' || i.kind === 'bush';
+/** Порядок наложения на плане: плитка снизу, растения сверху */
+export const layer = (i: Item) => (isPaving(i) ? 0 : i.kind === 'car' ? 1 : isBuilding(i) ? 2 : 3);
+
+export const FIELD_MIN = 6, FIELD_MAX = 30, SIZE_MIN = 0.5, MAX_ITEMS = 60;
+export const round = (n: number) => Math.round(n * 10) / 10;
+export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+export function demo(): Project {
+  const item = (id: number, kind: Kind, x: number, y: number, w: number, h: number): Item => ({ id, kind, x, y, w, h });
+  return {
+    field: { w: 18, h: 14 },
+    items: [
+      item(1, 'house', 1.5, 1, 7.5, 5.5),
+      item(2, 'garage', 12, 1, 4.5, 6),
+      item(3, 'path', 4.5, 6.5, 1.4, 7.5),
+      item(4, 'area', 11.5, 7, 5.5, 7),
+      item(5, 'path', 5.9, 9, 5.6, 1.2),
+      item(6, 'area', 1.5, 6.5, 3, 3),
+      item(7, 'car', 13, 8, 2, 4.4),
+      item(8, 'tree', 0.6, 10.2, 2.8, 2.8),
+      item(9, 'tree', 8.2, 11, 2.4, 2.4),
+      item(10, 'bush', 9.6, 1.4, 1, 1),
+      item(11, 'bush', 9.8, 3, 1.2, 1.2),
+      item(12, 'bush', 6.6, 7.2, 0.9, 0.9),
+    ],
+    model: '', colors: [], pattern: '', curb: '', reserve: true,
+  };
+}
+
+/** Держит объект в границах участка и допустимых размеров */
+export function fit(item: Item, field: Project['field']) {
+  item.w = round(clamp(item.w, SIZE_MIN, field.w));
+  item.h = round(clamp(item.h, SIZE_MIN, field.h));
+  item.x = round(clamp(item.x, 0, field.w - item.w));
+  item.y = round(clamp(item.y, 0, field.h - item.h));
+}
+
+/** Примагничивание: на сколько сдвинуть значения values, чтобы одно из них совпало с ближайшим краем targets */
+export function magnet(values: number[], targets: number[], dist = 0.18) {
+  let best = 0, delta = dist;
+  for (const v of values) for (const t of targets) if (Math.abs(t - v) < Math.abs(delta)) { delta = t - v; best = delta; }
+  return best;
+}
+export const edgesOf = (items: Item[], field: Project['field'], skip: number) => ({
+  x: [0, field.w, ...items.filter((i) => i.id !== skip && !isPlant(i)).flatMap((i) => [i.x, i.x + i.w])],
+  y: [0, field.h, ...items.filter((i) => i.id !== skip && !isPlant(i)).flatMap((i) => [i.y, i.y + i.h])],
+});
+
+/** Разбор проекта из localStorage или ссылки: всё чужое и некорректное отбрасывается */
+export function sanitize(raw: any): Project | null {
+  const n = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const s = (v: unknown) => (typeof v === 'string' && v.length <= 80 ? v : '');
+  const fw = n(raw?.field?.w), fh = n(raw?.field?.h);
+  if (fw === null || fh === null || !Array.isArray(raw.items)) return null;
+  const field = { w: round(clamp(fw, FIELD_MIN, FIELD_MAX)), h: round(clamp(fh, FIELD_MIN, FIELD_MAX)) };
+  const items: Item[] = [];
+  for (const r of raw.items.slice(0, MAX_ITEMS)) {
+    if (!KINDS.includes(r?.kind) || [r.x, r.y, r.w, r.h].some((v) => n(v) === null)) continue;
+    const item: Item = { id: items.length + 1, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h };
+    fit(item, field);
+    items.push(item);
+  }
+  return {
+    field, items, model: s(raw.model), pattern: s(raw.pattern), curb: s(raw.curb), reserve: raw.reserve !== false,
+    colors: Array.isArray(raw.colors) ? raw.colors.map(s).filter(Boolean).slice(0, 8) : [],
+  };
+}
+
+/** Проект → строка для ссылки (base64url) и обратно */
+export function encode(p: Project): string {
+  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h])];
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function decode(text: string): Project | null {
+  try {
+    const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+    const [v, w, h, model, colors, pattern, curb, reserve, items] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    if (v !== 1) return null;
+    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4] })) });
+  } catch {
+    return null;
+  }
+}
+
+export type Side = 'top' | 'bottom' | 'left' | 'right';
+/** С какой стороны к постройке подходит плитка — там ворота гаража и дверь дома. along — середина подхода (м от начала стены). */
+export function frontSide(b: Item, items: Item[]): { side: Side; along: number } {
+  let best = { side: 'bottom' as Side, along: b.w / 2, len: 0 };
+  const near = (a: number, c: number) => Math.abs(a - c) < 0.25;
+  for (const p of items.filter(isPaving)) {
+    const check = (side: Side, touches: boolean, from: number, to: number) => {
+      const len = to - from;
+      if (touches && len > best.len) best = { side, along: from + len / 2, len };
+    };
+    const x0 = Math.max(b.x, p.x) - b.x, x1 = Math.min(b.x + b.w, p.x + p.w) - b.x;
+    const y0 = Math.max(b.y, p.y) - b.y, y1 = Math.min(b.y + b.h, p.y + p.h) - b.y;
+    check('bottom', near(p.y, b.y + b.h) || (p.y < b.y + b.h && p.y + p.h > b.y + b.h), x0, x1);
+    check('top', near(p.y + p.h, b.y) || (p.y < b.y && p.y + p.h > b.y), x0, x1);
+    check('right', near(p.x, b.x + b.w) || (p.x < b.x + b.w && p.x + p.w > b.x + b.w), y0, y1);
+    check('left', near(p.x + p.w, b.x) || (p.x < b.x && p.x + p.w > b.x), y0, y1);
+  }
+  return { side: best.side, along: best.along };
+}

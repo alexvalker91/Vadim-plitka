@@ -55,6 +55,11 @@ const radio = 'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3';
             </li>
           </template>
         </ul>
+        <div x-show="cart.attached" class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-accent-50 p-3 text-sm">
+          <Icon name="layers" size={18} class="text-accent-600" /><span class="font-semibold">К заказу приложен проект участка</span>
+          <a :href="cart.attached" class="underline">Открыть</a>
+          <button type="button" class="underline" @click="cart.project = ''">Не прикладывать</button>
+        </div>
         <p class="mt-3 text-sm"><a href="/#calculator" class="font-semibold underline">Добавить ещё через калькулятор</a></p>
       </fieldset>
 

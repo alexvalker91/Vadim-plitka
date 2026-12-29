@@ -111,10 +111,12 @@ document.addEventListener('alpine:init', () => {
   Alpine.store('cart', {
     items: [] as CartItem[],
     method: 'manipulator', town: '', payment: 'epos', months: 0,
+    /** Ссылка на проект из конструктора участка и товары, которые он добавил */
+    project: '', projectSlugs: [] as string[],
     init() {
       this.load();
       Alpine.effect(() => {
-        const data = JSON.stringify({ items: this.items, method: this.method, town: this.town, payment: this.payment, months: this.months });
+        const data = JSON.stringify({ items: this.items, method: this.method, town: this.town, payment: this.payment, months: this.months, project: this.project, projectSlugs: this.projectSlugs });
         try { localStorage.setItem(CART_KEY, data); } catch { /* приватный режим */ }
       });
       window.addEventListener('storage', (e) => { if (e.key === CART_KEY) this.load(); });
@@ -125,7 +127,8 @@ document.addEventListener('alpine:init', () => {
         if (!d) return;
         const items = (Array.isArray(d.items) ? d.items : []).filter((i: CartItem) => i && typeof i.slug === 'string' && Number.isInteger(i.n) && i.n > 0);
         if (JSON.stringify(items) !== JSON.stringify(this.items)) this.items = items;
-        for (const k of ['method', 'town', 'payment'] as const) if (typeof d[k] === 'string') this[k] = d[k];
+        for (const k of ['method', 'town', 'payment', 'project'] as const) if (typeof d[k] === 'string') this[k] = d[k];
+        if (Array.isArray(d.projectSlugs)) this.projectSlugs = d.projectSlugs.filter((s: unknown) => typeof s === 'string');
         if (Number.isInteger(d.months)) this.months = d.months;
       } catch { /* повреждённые данные — начинаем с пустой корзины */ }
     },
@@ -139,7 +142,9 @@ document.addEventListener('alpine:init', () => {
       else this.items.push({ slug, n });
     },
     remove(slug: string) { this.items = this.items.filter((i) => i.slug !== slug); },
-    clear() { this.items = []; },
+    clear() { this.items = []; this.project = ''; this.projectSlugs = []; },
+    /** Проект прикладываем, только пока в корзине есть хоть что-то из него */
+    get attached(): string { return this.items.some((i) => this.projectSlugs.includes(i.slug)) ? this.project : ''; },
   });
 
   Alpine.store('lead', {
@@ -407,6 +412,7 @@ document.addEventListener('alpine:init', () => {
         this.cart.method !== 'pickup' ? 'Доставка в сумму не входит — рассчитать.' : '',
         `Оплата: ${pay.label}`,
         this.halva ? `Платёж по «Халве»: ~${money(this.halvaMonthly)}/мес. × ${this.cart.months} мес. (цены без скидки)` : '',
+        this.cart.attached ? `Проект участка: ${this.cart.attached}` : '',
       ].filter(Boolean).join('\n');
     },
     validate() {

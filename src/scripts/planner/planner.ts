@@ -1,0 +1,485 @@
+// Конструктор участка (/ukladka/konstruktor/): Alpine-компонент `planner`. Подключается только на этой странице.
+import Alpine from 'alpinejs';
+import { formatNumber, pluralize } from '../../lib/format';
+import { region, type Region } from './geometry';
+import * as M from './model';
+import { estimate, type PlannerProduct } from './estimate';
+import { patternsFor, pavingSurface, swatch, type Pattern } from './textures';
+import { drawScene, drawSelection, handlesOf, type Camera, type Scene } from './view2d';
+import type { View3d } from './view3d';
+
+const KEY = 'gb-planner-v2';
+type Point = { x: number; y: number };
+type Gesture =
+  | { type: 'move'; id: number; dx: number; dy: number }
+  | { type: 'resize'; id: number; handle: string; from: M.Item }
+  | { type: 'pan'; start: Point; panX: number; panY: number; moved: boolean }
+  | { type: 'pinch'; dist: number; mid: Point };
+
+const urls = new WeakMap<HTMLCanvasElement, string>();
+const url = (s: { image: HTMLCanvasElement }) => {
+  let u = urls.get(s.image);
+  if (!u) urls.set(s.image, (u = s.image.toDataURL('image/jpeg', 0.86)));
+  return u;
+};
+
+function planner(products: PlannerProduct[], terms: { palletDeposit: number }, info: { phone: string; site: string }) {
+  const tiles = products.filter((p) => p.type === 'tile');
+  const curbs = products.filter((p) => p.type === 'curb');
+  const models = [...new Set(tiles.map((p) => p.model))];
+
+  // всё, что не должно быть реактивным
+  let board: HTMLCanvasElement, stage: HTMLElement;
+  let view3d: View3d | null = null, shown3d = '';
+  let frame = 0, toastTimer = 0;
+  const cam: Camera = { scale: 1, ox: 0, oy: 0 };
+  let zoom = 1, panX = 0, panY = 0;
+  const pointers = new Map<number, Point>();
+  let gesture: Gesture | null = null;
+  let history: string[] = [], at = 0;
+  let cache: { key: string; value: Region } | null = null;
+
+  const component = {
+    ...M.demo(),
+    selected: 0, tab: 'plot', view: '2d', night: false, full: false, busy: false,
+    canUndo: false, canRedo: false, toast: '', link: '', added: '',
+    models, curbs, kinds: M.KIND_NAMES, fmt: formatNumber, pl: pluralize,
+
+    init(this: any) {
+      board = this.$refs.board;
+      stage = this.$refs.stage;
+      let saved: M.Project | null = null;
+      try { saved = M.sanitize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { /* начинаем с примера */ }
+      if (saved) this.apply(saved);
+      else { this.curb = curbs[0]?.slug ?? ''; this.fix(); }
+      history = [JSON.stringify(this.project())];
+      this.openShared();
+      window.addEventListener('hashchange', () => this.openShared());
+
+      new ResizeObserver(() => this.request()).observe(stage);
+      // не даём странице прокручиваться, если палец попал в объект или план развёрнут
+      board.addEventListener('touchstart', (e) => {
+        const p = this.local(e.touches[0]);
+        if (this.full || e.touches.length > 1 || this.handleAt(p, true) || this.itemAt(this.world(p))) e.preventDefault();
+      }, { passive: false });
+      board.addEventListener('wheel', (e) => {
+        if (!(e.ctrlKey || e.metaKey || this.full)) return; // обычная прокрутка листает страницу
+        e.preventDefault();
+        this.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), this.local(e));
+      }, { passive: false });
+      this.$watch('full', (v: boolean) => { document.documentElement.style.overflow = v ? 'hidden' : ''; });
+
+      Alpine.effect(() => {
+        const data = JSON.stringify(this.project());
+        void [this.selected, this.view, this.night, this.full];
+        try { localStorage.setItem(KEY, data); } catch { /* приватный режим */ }
+        this.request();
+      });
+    },
+
+    /* ---------- состояние и история ---------- */
+    project(this: any): M.Project {
+      return { field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), model: this.model, colors: [...this.colors], pattern: this.pattern, curb: this.curb, reserve: this.reserve };
+    },
+    apply(this: any, p: M.Project) {
+      Object.assign(this, p);
+      this.fix();
+    },
+    /** Приводит выбор к существующим товарам (каталог мог обновиться) */
+    fix(this: any) {
+      if (!models.includes(this.model)) this.model = models[0];
+      const colors = this.colors.filter((s: string) => this.palette.some((p: PlannerProduct) => p.slug === s));
+      this.colors = colors.length ? colors : [this.palette[0].slug];
+      if (!this.patterns.some((p: Pattern) => p.id === this.pattern)) this.pattern = this.patterns[0].id;
+      if (this.curb && !curbs.some((c) => c.slug === this.curb)) this.curb = '';
+    },
+    commit(this: any) {
+      const now = JSON.stringify(this.project());
+      if (now === history[at]) return;
+      history = [...history.slice(0, at + 1), now].slice(-80);
+      at = history.length - 1;
+      this.marks();
+    },
+    marks(this: any) { this.canUndo = at > 0; this.canRedo = at < history.length - 1; },
+    travel(this: any, step: number) {
+      const next = history[at + step];
+      if (!next) return;
+      at += step;
+      this.apply(JSON.parse(next));
+      if (!this.sel) this.selected = 0;
+      this.marks();
+    },
+    undo(this: any) { this.travel(-1); },
+    redo(this: any) { this.travel(1); },
+    notify(this: any, text: string) {
+      this.toast = text;
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => { this.toast = ''; }, 4500);
+    },
+    openShared(this: any) {
+      if (!location.hash.startsWith('#p=')) return;
+      const p = M.decode(location.hash.slice(3));
+      window.history.replaceState(null, '', location.pathname + location.search);
+      if (!p) return this.notify('Ссылка на проект повреждена');
+      this.apply(p);
+      this.selected = 0;
+      this.commit();
+      this.notify('Открыт проект по ссылке. «Отменить» вернёт ваш');
+    },
+
+    /* ---------- плитка ---------- */
+    get palette(): PlannerProduct[] { return tiles.filter((p) => p.model === (this as any).model); },
+    get patterns(): Pattern[] { return patternsFor((this as any).palette[0]?.category); },
+    get patternObj(): Pattern { return (this as any).patterns.find((p: Pattern) => p.id === (this as any).pattern) ?? (this as any).patterns[0]; },
+    get hexes(): string[] { return (this as any).colors.map((s: string) => tiles.find((p) => p.slug === s)!.colorHex); },
+    get colorNames(): string { return (this as any).colors.map((s: string) => tiles.find((p) => p.slug === s)!.color.toLowerCase()).join(' + '); },
+    pickModel(this: any, m: string) {
+      const names = this.colors.map((s: string) => tiles.find((p) => p.slug === s)?.color);
+      this.model = m;
+      this.colors = this.palette.filter((p: PlannerProduct) => names.includes(p.color)).map((p: PlannerProduct) => p.slug);
+      this.fix();
+      this.commit();
+    },
+    toggleColor(this: any, slug: string) {
+      if (!this.colors.includes(slug)) this.colors = [...this.colors, slug];
+      else if (this.colors.length > 1) this.colors = this.colors.filter((s: string) => s !== slug);
+      this.commit();
+    },
+    modelThumb(m: string) {
+      const p = tiles.find((t) => t.model === m)!;
+      return url(swatch(patternsFor(p.category)[0], [p.colorHex], 0.9, 0.5, 200));
+    },
+    colorThumb(this: any, hex: string) { return url(swatch(this.patternObj, [hex], 0.36, 0.36, 96)); },
+    patternThumb(this: any, p: Pattern) { return url(swatch(p, this.hexes, 0.9, 0.6, 200)); },
+    get sample(): string { return url(swatch((this as any).patternObj, (this as any).hexes, 1.6, 0.8, 720)); },
+
+    /* ---------- объекты ---------- */
+    get sel(): M.Item | undefined { return (this as any).items.find((i: M.Item) => i.id === (this as any).selected); },
+    title(this: any, item: M.Item) {
+      const same = this.items.filter((i: M.Item) => i.kind === item.kind);
+      return M.KIND_NAMES[item.kind] + (same.length > 1 ? ` ${same.findIndex((i: M.Item) => i.id === item.id) + 1}` : '');
+    },
+    add(this: any, preset: M.Kind | 'lshape' | 'turn') {
+      const parts: [M.Kind, number, number, number, number][] =
+        preset === 'lshape' ? [['area', 0, 0, 5, 2.4], ['area', 0, 2.4, 2.4, 2.6]]
+        : preset === 'turn' ? [['path', 0, 0, 1.2, 4], ['path', 1.2, 2.8, 3.2, 1.2]]
+        : [[preset, 0, 0, ...M.DEFAULT_SIZE[preset]]];
+      if (this.items.length + parts.length > M.MAX_ITEMS) return this.notify('Слишком много объектов на участке');
+      // в середину видимой части плана, со сдвигом, чтобы новые не ложились друг на друга
+      const mid = this.view === '2d' ? this.world({ x: stage.clientWidth / 2, y: stage.clientHeight / 2 }) : { x: this.field.w / 2, y: this.field.h / 2 };
+      const step = (this.items.length % 5) * 0.4;
+      const w = Math.max(...parts.map((p) => p[1] + p[3])), h = Math.max(...parts.map((p) => p[2] + p[4]));
+      const x0 = M.round(M.clamp(mid.x - w / 2 + step, 0, this.field.w - w)), y0 = M.round(M.clamp(mid.y - h / 2 + step, 0, this.field.h - h));
+      let id = Math.max(0, ...this.items.map((i: M.Item) => i.id));
+      const made = parts.map(([kind, x, y, iw, ih]) => {
+        const item: M.Item = { id: ++id, kind, x: x0 + x, y: y0 + y, w: iw, h: ih };
+        M.fit(item, this.field);
+        return item;
+      });
+      this.items.push(...made);
+      this.selected = made[0].id;
+      this.commit();
+    },
+    remove(this: any) {
+      this.items = this.items.filter((i: M.Item) => i.id !== this.selected);
+      this.selected = 0;
+      this.commit();
+    },
+    duplicate(this: any) {
+      if (!this.sel || this.items.length >= M.MAX_ITEMS) return;
+      const copy: M.Item = { ...this.sel, id: Math.max(...this.items.map((i: M.Item) => i.id)) + 1, x: this.sel.x + 0.6, y: this.sel.y + 0.6 };
+      M.fit(copy, this.field);
+      this.items.push(copy);
+      this.selected = copy.id;
+      this.commit();
+    },
+    rotate(this: any) {
+      const item = this.sel;
+      if (!item) return;
+      const cx = item.x + item.w / 2, cy = item.y + item.h / 2;
+      [item.w, item.h] = [item.h, item.w];
+      item.x = cx - item.w / 2; item.y = cy - item.h / 2;
+      M.fit(item, this.field);
+      this.commit();
+    },
+    setSel(this: any, key: 'x' | 'y' | 'w' | 'h', value: string) {
+      const item = this.sel, v = parseFloat(value.replace(',', '.'));
+      if (!item || !isFinite(v)) return;
+      item[key] = v;
+      if (M.isPlant(item) && (key === 'w' || key === 'h')) item.w = item.h = v;
+      M.fit(item, this.field);
+      this.commit();
+    },
+    setField(this: any, key: 'w' | 'h', value: string) {
+      const v = parseFloat(value.replace(',', '.'));
+      if (!isFinite(v)) return;
+      this.field[key] = M.round(M.clamp(v, M.FIELD_MIN, M.FIELD_MAX));
+      for (const i of this.items) M.fit(i, this.field);
+      this.fitView();
+      this.commit();
+    },
+    reset(this: any) {
+      this.apply(M.demo());
+      this.curb = curbs[0]?.slug ?? '';
+      this.selected = 0;
+      this.fitView();
+      this.commit();
+    },
+    keys(this: any, e: KeyboardEvent) {
+      if ((e.target as HTMLElement).matches('input, select, textarea')) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.shiftKey || e.code === 'KeyY' ? this.redo() : this.undo(); return; }
+      if (e.key === 'Escape') { if (this.selected) this.selected = 0; else this.full = false; return; }
+      if (!this.sel || this.view !== '2d') return; // в 3D выделения не видно — не удаляем и не двигаем
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.remove(); return; }
+      const d = e.shiftKey ? 0.5 : 0.1;
+      const move = ({ ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] } as Record<string, number[]>)[e.key];
+      if (!move) return;
+      e.preventDefault();
+      this.sel.x += move[0]; this.sel.y += move[1];
+      M.fit(this.sel, this.field);
+      this.commit();
+    },
+
+    /* ---------- мышь и пальцы ---------- */
+    local(e: { clientX: number; clientY: number }): Point {
+      const r = board.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    },
+    world(p: Point): Point { return { x: (p.x - cam.ox) / cam.scale, y: (p.y - cam.oy) / cam.scale }; },
+    handleAt(this: any, p: Point, touch: boolean) {
+      return this.sel ? handlesOf(cam, this.sel).find((h) => Math.hypot(h.x - p.x, h.y - p.y) <= (touch ? 20 : 11)) : undefined;
+    },
+    itemAt(this: any, p: Point): M.Item | undefined {
+      return [...this.items].sort((a: M.Item, b: M.Item) => M.layer(a) - M.layer(b)).reverse()
+        .find((i: M.Item) => p.x >= i.x && p.x <= i.x + i.w && p.y >= i.y && p.y <= i.y + i.h);
+    },
+    down(this: any, e: PointerEvent) {
+      if (e.button > 0 || pointers.size >= 2) return;
+      board.setPointerCapture(e.pointerId);
+      board.focus({ preventScroll: true });
+      const p = this.local(e);
+      pointers.set(e.pointerId, p);
+      if (pointers.size === 2) {
+        this.commit();
+        const [a, b] = [...pointers.values()];
+        gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+        return;
+      }
+      const handle = this.handleAt(p, e.pointerType === 'touch');
+      if (handle) { gesture = { type: 'resize', id: this.selected, handle: handle.id, from: { ...this.sel } }; return; }
+      const w = this.world(p), item = this.itemAt(w);
+      if (item) {
+        this.selected = item.id;
+        gesture = { type: 'move', id: item.id, dx: w.x - item.x, dy: w.y - item.y };
+      } else gesture = { type: 'pan', start: p, panX, panY, moved: false };
+    },
+    move(this: any, e: PointerEvent) {
+      const p = this.local(e);
+      if (!pointers.has(e.pointerId)) {
+        if (e.pointerType === 'mouse') {
+          const h = this.handleAt(p, false);
+          board.style.cursor = h ? `${({ n: 'ns', s: 'ns', e: 'ew', w: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' } as Record<string, string>)[h.id]}-resize` : this.itemAt(this.world(p)) ? 'move' : 'grab';
+        }
+        return;
+      }
+      pointers.set(e.pointerId, p);
+      const g = gesture;
+      if (!g) return;
+      if (g.type === 'pinch') {
+        if (pointers.size < 2) return;
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        this.zoomAt(dist / (g.dist || dist), mid);
+        panX -= (mid.x - g.mid.x) / cam.scale; panY -= (mid.y - g.mid.y) / cam.scale;
+        g.dist = dist; g.mid = mid;
+      } else if (g.type === 'pan') {
+        if (!g.moved && Math.hypot(p.x - g.start.x, p.y - g.start.y) < 6) return;
+        g.moved = true;
+        panX = g.panX - (p.x - g.start.x) / cam.scale; panY = g.panY - (p.y - g.start.y) / cam.scale;
+      } else {
+        const item = this.items.find((i: M.Item) => i.id === g.id);
+        if (!item) return;
+        const w = this.world(p);
+        g.type === 'move' ? this.dragTo(item, w.x - g.dx, w.y - g.dy) : this.resize(item, g.from, g.handle, w);
+      }
+      this.request();
+    },
+    up(this: any, e: PointerEvent) {
+      if (!pointers.delete(e.pointerId)) return;
+      if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') this.selected = 0;
+      if (gesture?.type === 'move' || gesture?.type === 'resize') this.commit();
+      gesture = null;
+      this.request();
+    },
+    dragTo(this: any, item: M.Item, x: number, y: number) {
+      x = M.round(x); y = M.round(y);
+      if (!M.isPlant(item)) {
+        const e = M.edgesOf(this.items, this.field, item.id);
+        x += M.magnet([x, x + item.w], e.x);
+        y += M.magnet([y, y + item.h], e.y);
+      }
+      item.x = x; item.y = y;
+      M.fit(item, this.field);
+    },
+    resize(this: any, item: M.Item, from: M.Item, handle: string, p: Point) {
+      const edges = M.edgesOf(this.items, this.field, item.id);
+      const snap = (v: number, t: number[]) => { const r = M.round(v); return M.isPlant(item) ? r : r + M.magnet([r], t); };
+      let l = from.x, t = from.y, r = from.x + from.w, b = from.y + from.h;
+      if (handle.includes('w')) l = M.clamp(snap(p.x, edges.x), 0, r - M.SIZE_MIN);
+      if (handle.includes('e')) r = M.clamp(snap(p.x, edges.x), l + M.SIZE_MIN, this.field.w);
+      if (handle.includes('n')) t = M.clamp(snap(p.y, edges.y), 0, b - M.SIZE_MIN);
+      if (handle.includes('s')) b = M.clamp(snap(p.y, edges.y), t + M.SIZE_MIN, this.field.h);
+      if (M.isPlant(item)) {
+        const size = Math.max(r - l, b - t);
+        if (handle.includes('w')) l = r - size; else r = l + size;
+        if (handle.includes('n')) t = b - size; else b = t + size;
+      }
+      Object.assign(item, { x: l, y: t, w: r - l, h: b - t });
+      M.fit(item, this.field);
+    },
+    zoomAt(this: any, factor: number, p: Point) {
+      const w = this.world(p), base = cam.scale / zoom;
+      zoom = M.clamp(zoom * factor, 0.8, 7);
+      const scale = base * zoom;
+      panX = (stage.clientWidth / 2 - p.x) / scale + w.x - this.field.w / 2;
+      panY = (stage.clientHeight / 2 - p.y) / scale + w.y - this.field.h / 2;
+      cam.scale = scale; cam.ox = p.x - w.x * scale; cam.oy = p.y - w.y * scale;
+      this.request();
+    },
+    zoomBy(this: any, factor: number) { this.zoomAt(factor, { x: stage.clientWidth / 2, y: stage.clientHeight / 2 }); },
+    fitView(this: any) {
+      zoom = 1; panX = panY = 0;
+      if (this.view === '3d') view3d?.home(this.field);
+      this.request();
+    },
+
+    /* ---------- отрисовка ---------- */
+    get region(): Region {
+      const self = this as any;
+      const pick = (f: (i: M.Item) => boolean) => self.items.filter(f).map((i: M.Item) => ({ x: i.x, y: i.y, w: i.w, h: i.h }));
+      const paving = pick(M.isPaving), buildings = pick(M.isBuilding);
+      const key = JSON.stringify([paving, buildings]);
+      if (cache?.key !== key) cache = { key, value: region(paving, buildings) };
+      return cache!.value;
+    },
+    scene(this: any): Scene {
+      const curb = curbs.find((c) => c.slug === this.curb);
+      const road = curb?.category === 'bort-dorozhnyj';
+      return {
+        field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), region: this.region,
+        paving: pavingSurface(this.palette[0].category, this.patternObj, this.hexes),
+        curb: curb ? { color: curb.colorHex, width: road ? 0.15 : 0.08, height: road ? 0.2 : 0.13 } : null,
+      };
+    },
+    request(this: any) {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => (this.view === '3d' ? this.paint3d() : this.paint()));
+    },
+    paint(this: any) {
+      const w = stage.clientWidth, h = stage.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+      if (!w || !h) return;
+      if (board.width !== Math.round(w * dpr) || board.height !== Math.round(h * dpr)) { board.width = Math.round(w * dpr); board.height = Math.round(h * dpr); }
+      const ctx = board.getContext('2d')!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pad = w < 500 ? 10 : 36;
+      cam.scale = Math.min((w - 2 * pad) / this.field.w, (h - 2 * pad) / this.field.h) * zoom;
+      cam.ox = w / 2 - (this.field.w / 2 + panX) * cam.scale;
+      cam.oy = h / 2 - (this.field.h / 2 + panY) * cam.scale;
+      drawScene(ctx, cam, w, h, this.scene(), gesture?.type === 'move' || gesture?.type === 'resize');
+      if (this.sel) drawSelection(ctx, cam, this.sel, (n) => formatNumber(n, 1));
+    },
+    paint3d(this: any) {
+      if (!view3d) return;
+      view3d.resize();
+      const key = JSON.stringify([this.project(), this.night]);
+      if (key !== shown3d) { shown3d = key; view3d.update(this.scene(), this.night); }
+    },
+    async setView(this: any, view: '2d' | '3d') {
+      if (view === this.view) return;
+      this.view = view;
+      if (view === '3d' && !view3d) {
+        this.busy = true;
+        await this.$nextTick();
+        try {
+          const { create3d } = await import('./view3d');
+          view3d = create3d(this.$refs.host3d);
+        } catch (e) {
+          console.warn(e);
+          this.view = '2d';
+          this.notify('3D не запустилось: браузер не поддерживает WebGL');
+        }
+        this.busy = false;
+      }
+      this.request();
+    },
+
+    /* ---------- расчёт и корзина ---------- */
+    get est() {
+      const self = this as any;
+      return estimate(self.region.area, self.region.edgeLength, self.colors.map((s: string) => tiles.find((p) => p.slug === s)!), curbs.find((c) => c.slug === self.curb) ?? null, self.reserve, terms.palletDeposit);
+    },
+    get addedKey(): string { return M.encode((this as any).project()); },
+    get isAdded(): boolean { return (this as any).added !== '' && (this as any).added === (this as any).addedKey; },
+    addToCart(this: any) {
+      const cart = Alpine.store('cart') as any;
+      const lines = this.est.lines;
+      if (!lines.length) return;
+      const slugs: string[] = lines.map((l: { p: PlannerProduct }) => l.p.slug);
+      // позиции прошлой версии проекта, которых больше нет, убираем
+      for (const s of cart.projectSlugs as string[]) if (!slugs.includes(s)) cart.remove(s);
+      for (const l of lines) cart.set(l.p.slug, l.n);
+      cart.projectSlugs = slugs;
+      cart.project = this.shareUrl();
+      this.added = this.addedKey;
+    },
+
+    /* ---------- ссылка и картинка ---------- */
+    shareUrl(this: any) { return `${location.origin}/ukladka/konstruktor/#p=${M.encode(this.project())}`; },
+    async share(this: any) {
+      const link = this.shareUrl();
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ title: 'Проект участка — Grait-Bet', url: link }); return; }
+        catch (e) { if ((e as Error).name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(link); this.notify('Ссылка на проект скопирована'); }
+      catch { this.link = link; }
+    },
+    save(this: any) {
+      let picture: HTMLCanvasElement;
+      if (this.view === '3d' && view3d) picture = view3d.snapshot();
+      else {
+        const scale = Math.min(1920 / this.field.w, 1600 / this.field.h), pad = 40;
+        picture = document.createElement('canvas');
+        picture.width = Math.round(this.field.w * scale) + pad * 2;
+        picture.height = Math.round(this.field.h * scale) + pad * 2;
+        drawScene(picture.getContext('2d')!, { scale, ox: pad, oy: pad }, picture.width, picture.height, this.scene());
+      }
+      const W = Math.max(picture.width, 900), size = Math.round(W / 58), footer = size * 5;
+      const out = document.createElement('canvas');
+      out.width = W; out.height = picture.height + footer;
+      const ctx = out.getContext('2d')!;
+      ctx.fillStyle = '#1e2226'; ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(picture, (W - picture.width) / 2, 0);
+      const y = picture.height + size * 1.8;
+      ctx.fillStyle = '#f29a2e'; ctx.font = `700 ${Math.round(size * 1.25)}px system-ui, sans-serif`;
+      ctx.fillText('Grait-Bet · проект участка', size, y);
+      ctx.fillStyle = '#fff'; ctx.font = `${size}px system-ui, sans-serif`;
+      ctx.fillText(`${this.model}: ${this.colorNames} · мощение ${formatNumber(this.region.area)} м²`, size, y + size * 1.9, W - size * 14);
+      ctx.textAlign = 'right';
+      ctx.fillText(info.phone, W - size, y);
+      ctx.fillText(info.site, W - size, y + size * 1.9);
+      out.toBlob((blob) => {
+        if (!blob) return this.notify('Не удалось сохранить картинку');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `grait-bet-uchastok-${this.view}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }, 'image/png');
+    },
+  };
+  return component;
+}
+
+document.addEventListener('alpine:init', () => Alpine.data('planner', planner as any));

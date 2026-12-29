@@ -1,0 +1,218 @@
+---
+// Конструктор участка: 2D и 3D. Логика — src/scripts/planner/.
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import { clientProducts, clientTerms, company } from '../../lib/data';
+const init = `planner(${JSON.stringify(clientProducts())}, ${JSON.stringify(clientTerms())}, ${JSON.stringify({ phone: company.phone.display, site: new URL(company.siteUrl).host })})`;
+const presets = [
+  ['area', 'Площадка', 'obj-area'], ['path', 'Дорожка', 'obj-path'], ['lshape', 'Г-образная', 'obj-l'],
+  ['turn', 'С поворотом', 'obj-turn'], ['house', 'Дом', 'home'], ['garage', 'Гараж', 'garage'],
+  ['tree', 'Дерево', 'tree'], ['bush', 'Куст', 'bush'], ['car', 'Машина', 'car'],
+];
+const tabs = [['plot', 'Участок', 'grid'], ['tile', 'Плитка', 'palette'], ['layout', 'Укладка', 'layers'], ['total', 'Смета', 'calc']];
+const tool = 'grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 transition-colors hover:bg-white/20 disabled:opacity-35 sm:size-10';
+const float = 'grid size-10 place-items-center rounded-xl bg-white text-graphite shadow-lg hover:bg-accent-50';
+const mini = 'grid size-9 place-items-center rounded-xl hover:bg-concrete-100';
+const card = 'overflow-hidden rounded-2xl border-2 text-left transition-colors';
+const on = "? 'border-accent bg-accent-50' : 'border-concrete-200 hover:border-concrete-400'";
+const heading = 'mb-2 text-xs font-bold tracking-wider text-concrete-600 uppercase';
+---
+<Layout title="Конструктор участка в 2D и 3D: дорожки из тротуарной плитки | Grait-Bet"
+  description="Расставьте дом, гараж, дорожки и площадки, подберите форму, цвет и раскладку плитки. Посмотрите участок в 2D и 3D и получите расчёт материалов."
+  crumbs={[{ name: 'Укладка плитки', href: '/ukladka/' }, { name: 'Конструктор участка', href: '/ukladka/konstruktor/' }]}>
+  <section class="mx-auto max-w-[100rem] px-2 pt-3 pb-10 sm:px-4">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-2">
+      <h1 class="text-2xl sm:text-3xl">Конструктор участка</h1>
+      <p class="text-concrete-600">Соберите свой двор, выберите плитку — и сразу увидите смету.</p>
+    </div>
+    <noscript><p class="mt-4 px-2">Для работы конструктора включите JavaScript или позвоните: {company.phone.display}</p></noscript>
+
+    <div x-data={init} x-cloak @keydown="keys($event)" class="mt-3 flex flex-col overflow-clip bg-graphite text-white shadow-2xl" :class="full ? 'fixed inset-0 z-[60] !mt-0' : 'rounded-3xl'">
+      <!-- Верхняя панель -->
+      <div class="flex items-center gap-1.5 p-2 sm:gap-2 sm:px-3">
+        <div class="flex rounded-xl bg-white/10 p-1" role="radiogroup" aria-label="Вид">
+          {['2d', '3d'].map((v) => (
+            <button type="button" role="radio" :aria-checked={`view === '${v}'`} @click={`setView('${v}')`} class="rounded-lg px-3 py-1 text-sm font-bold uppercase sm:px-5 sm:py-1.5" :class={`view === '${v}' && 'bg-accent text-graphite'`}>{v}</button>
+          ))}
+        </div>
+        <button type="button" class={tool} @click="undo()" :disabled="!canUndo" aria-label="Отменить" title="Отменить (Ctrl+Z)"><Icon name="undo" size={18} /></button>
+        <button type="button" class={tool} @click="redo()" :disabled="!canRedo" aria-label="Повторить" title="Повторить"><Icon name="redo" size={18} /></button>
+        <button type="button" class={tool} x-show="view === '3d'" @click="night = !night" :aria-pressed="night" aria-label="Вечернее освещение" title="День / вечер">
+          <span x-show="!night"><Icon name="moon" size={18} /></span><span x-show="night"><Icon name="sun" size={18} /></span>
+        </button>
+        <div class="ml-auto flex gap-1.5 sm:gap-2">
+          <button type="button" class={tool} @click="save()" aria-label="Сохранить картинку" title="Сохранить картинку"><Icon name="download" size={18} /></button>
+          <button type="button" class={tool} @click="share()" aria-label="Ссылка на проект" title="Ссылка на проект"><Icon name="share" size={18} /></button>
+          <button type="button" class={tool} @click="full = !full" :aria-pressed="full" aria-label="На весь экран" title="На весь экран">
+            <span x-show="!full"><Icon name="maximize" size={18} /></span><span x-show="full"><Icon name="x" size={18} /></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <!-- План -->
+        <div x-ref="stage" class="relative overflow-hidden bg-[#272c31]" :class="full ? 'min-h-0 flex-1' : 'h-[46svh] min-h-80 lg:h-[calc(100svh-17.5rem)] lg:min-h-[30rem]'">
+          <canvas x-ref="board" x-show="view === '2d'" tabindex="0" class="absolute inset-0 size-full outline-none select-none" :class="full ? 'touch-none' : 'touch-pan-y'" role="img"
+            aria-label="План участка, вид сверху. Объекты можно перетаскивать; размеры и положение также задаются на вкладке «Участок»."
+            @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up($event)" @pointercancel="up($event)" @dblclick="fitView()"></canvas>
+          <div x-ref="host3d" x-show="view === '3d'" class="absolute inset-0"></div>
+          <p x-show="busy" class="absolute inset-0 grid place-items-center font-semibold">Строим 3D…</p>
+
+          <div x-show="view === '2d' && sel" class="absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl bg-white p-1 text-graphite shadow-xl">
+            <span class="px-2 text-sm font-bold whitespace-nowrap" x-text="sel ? title(sel) : ''"></span>
+            <button type="button" class={mini} @click="rotate()" aria-label="Повернуть" title="Повернуть"><Icon name="rotate" size={18} /></button>
+            <button type="button" class={mini} @click="duplicate()" aria-label="Дублировать" title="Дублировать"><Icon name="copy" size={18} /></button>
+            <button type="button" class:list={[mini, 'text-sale']} @click="remove()" aria-label="Удалить" title="Удалить"><Icon name="trash" size={18} /></button>
+          </div>
+
+          <div class="absolute right-2 bottom-2 flex flex-col gap-1.5">
+            <button type="button" class={float} x-show="view === '2d'" @click="zoomBy(1.3)" aria-label="Приблизить"><Icon name="plus" size={18} /></button>
+            <button type="button" class={float} x-show="view === '2d'" @click="zoomBy(1 / 1.3)" aria-label="Отдалить"><Icon name="minus" size={18} /></button>
+            <button type="button" class={float} @click="fitView()" aria-label="Показать весь участок" title="Весь участок"><Icon name="focus" size={18} /></button>
+          </div>
+          <p class="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-4.5rem)] rounded-lg bg-black/50 px-2 py-1 text-xs leading-snug"
+            x-text="view === '3d' ? 'Вращайте пальцем или мышью, приближайте щипком или колесом' : 'Тяните объекты и белые точки'"></p>
+
+          <p x-show="toast" x-text="toast" class="absolute top-16 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-xl bg-white px-4 py-2 text-center text-sm font-semibold text-graphite shadow-xl" role="status"></p>
+          <div x-show="link" class="absolute inset-x-3 top-16 rounded-xl bg-white p-3 text-graphite shadow-xl">
+            <label class="label">Ссылка на проект<input class="input mt-1 py-2 text-sm" readonly :value="link" @focus="$event.target.select()" /></label>
+            <button type="button" class="text-sm underline" @click="link = ''">Закрыть</button>
+          </div>
+        </div>
+
+        <!-- Настройки -->
+        <aside class="flex min-h-0 flex-col bg-white text-graphite" :class="full ? 'max-h-[46svh] lg:max-h-none' : 'lg:h-[calc(100svh-17.5rem)] lg:min-h-[30rem]'">
+          <div class="grid grid-cols-4 gap-1 border-b border-concrete-200 p-1.5" role="tablist">
+            {tabs.map(([id, label, icon]) => (
+              <button type="button" role="tab" :aria-selected={`tab === '${id}'`} @click={`tab = '${id}'`} class="grid justify-items-center gap-0.5 rounded-xl py-2 text-xs font-bold" :class={`tab === '${id}' ? 'bg-graphite text-white' : 'text-concrete-600 hover:bg-concrete-100'`}>
+                <Icon name={icon} size={20} />{label}
+              </button>
+            ))}
+          </div>
+
+          <div class="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+            <!-- Участок -->
+            <div x-show="tab === 'plot'" role="tabpanel">
+              <p class={heading}>Добавить на участок</p>
+              <div class="grid grid-cols-3 gap-2">
+                {presets.map(([id, label, icon]) => (
+                  <button type="button" class="grid justify-items-center gap-1 rounded-2xl border-2 border-concrete-200 px-1 py-2.5 text-xs font-semibold hover:border-accent hover:bg-accent-50" @click={`add('${id}')`}>
+                    <Icon name={icon} size={24} class="text-graphite-700" />{label}
+                  </button>
+                ))}
+              </div>
+
+              <p class:list={[heading, 'mt-5']}>Сейчас на участке</p>
+              <div class="flex flex-wrap gap-1.5">
+                <template x-for="i in items" :key="i.id">
+                  <button type="button" class="rounded-lg border px-2.5 py-1.5 text-sm" :class="selected === i.id ? 'border-graphite bg-graphite text-white' : 'border-concrete-200 bg-concrete-50'" :aria-pressed="selected === i.id" @click="selected = i.id" x-text="title(i)"></button>
+                </template>
+              </div>
+              <template x-if="sel">
+                <div class="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-accent-50 p-3 text-sm font-semibold">
+                  <label>Ширина, м<input type="number" inputmode="decimal" step="0.1" min="0.5" class="input mt-1 py-2" :value="sel.w" @change="setSel('w', $event.target.value); $event.target.value = sel.w" /></label>
+                  <label>Длина, м<input type="number" inputmode="decimal" step="0.1" min="0.5" class="input mt-1 py-2" :value="sel.h" @change="setSel('h', $event.target.value); $event.target.value = sel.h" /></label>
+                  <label>Отступ слева, м<input type="number" inputmode="decimal" step="0.1" min="0" class="input mt-1 py-2" :value="sel.x" @change="setSel('x', $event.target.value); $event.target.value = sel.x" /></label>
+                  <label>Отступ сверху, м<input type="number" inputmode="decimal" step="0.1" min="0" class="input mt-1 py-2" :value="sel.y" @change="setSel('y', $event.target.value); $event.target.value = sel.y" /></label>
+                </div>
+              </template>
+
+              <p class:list={[heading, 'mt-5']}>Размер всего участка</p>
+              <div class="grid grid-cols-2 gap-2 text-sm font-semibold">
+                <label>Вширь, м<input type="number" inputmode="decimal" min="6" max="30" class="input mt-1 py-2" :value="field.w" @change="setField('w', $event.target.value); $event.target.value = field.w" /></label>
+                <label>Вглубь, м<input type="number" inputmode="decimal" min="6" max="30" class="input mt-1 py-2" :value="field.h" @change="setField('h', $event.target.value); $event.target.value = field.h" /></label>
+              </div>
+              <button type="button" class="mt-3 min-h-10 text-sm underline" @click="reset()">Вернуть пример</button>
+            </div>
+
+            <!-- Плитка -->
+            <div x-show="tab === 'tile'" role="tabpanel">
+              <p class={heading}>Форма плитки</p>
+              <div class="grid grid-cols-3 gap-2">
+                <template x-for="m in models" :key="m">
+                  <button type="button" class={card} :class={`model === m ${on}`} :aria-pressed="model === m" @click="pickModel(m)">
+                    <img :src="modelThumb(m)" alt="" class="aspect-[9/5] w-full object-cover" />
+                    <span class="block px-2 py-1.5 text-xs leading-tight font-bold" x-text="m"></span>
+                  </button>
+                </template>
+              </div>
+              <p class:list={[heading, 'mt-5']}>Цвет</p>
+              <div class="grid grid-cols-4 gap-2">
+                <template x-for="c in palette" :key="c.slug">
+                  <button type="button" class="grid justify-items-center gap-1 text-xs font-semibold" :aria-pressed="colors.includes(c.slug)" @click="toggleColor(c.slug)">
+                    <span class="relative block size-16 rounded-2xl ring-offset-2" :class="colors.includes(c.slug) ? 'ring-3 ring-accent' : 'ring-1 ring-black/10'">
+                      <img :src="colorThumb(c.colorHex)" alt="" class="size-full rounded-2xl object-cover" />
+                      <span x-show="colors.includes(c.slug)" class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-accent"><Icon name="check" size={13} /></span>
+                    </span>
+                    <span x-text="c.color.split('/')[0]"></span>
+                  </button>
+                </template>
+              </div>
+              <p class="mt-3 text-sm text-concrete-600">Отметьте несколько цветов — получится смесь поровну.</p>
+            </div>
+
+            <!-- Укладка -->
+            <div x-show="tab === 'layout'" role="tabpanel">
+              <p class={heading}>Раскладка</p>
+              <div class="grid grid-cols-2 gap-2">
+                <template x-for="p in patterns" :key="p.id">
+                  <button type="button" class={card} :class={`pattern === p.id ${on}`} :aria-pressed="pattern === p.id" @click="pattern = p.id; commit()">
+                    <img :src="patternThumb(p)" alt="" class="aspect-[3/2] w-full object-cover" />
+                    <span class="block px-2 py-1.5 text-sm font-bold" x-text="p.label"></span>
+                  </button>
+                </template>
+              </div>
+              <p class:list={[heading, 'mt-5']}>Вблизи, 1,6 × 0,8 м</p>
+              <img :src="sample" alt="Образец выбранной раскладки крупным планом" class="aspect-[2/1] w-full rounded-2xl" />
+              <p class:list={[heading, 'mt-5']}>Бордюр по краю плитки</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" class={card} :class={`curb === '' ${on}`} :aria-pressed="curb === ''" @click="curb = ''; commit()"><span class="block p-3 text-sm font-bold">Без бордюра</span></button>
+                <template x-for="c in curbs" :key="c.slug">
+                  <button type="button" class={card} :class={`curb === c.slug ${on}`} :aria-pressed="curb === c.slug" @click="curb = c.slug; commit()">
+                    <span class="flex items-center gap-2 p-2"><span class="h-9 w-3 shrink-0 rounded ring-1 ring-black/15" :style="`background:${c.colorHex}`"></span>
+                      <span class="text-xs leading-tight font-bold"><span x-text="c.model"></span><br /><span class="font-normal" x-text="c.color.toLowerCase()"></span></span></span>
+                  </button>
+                </template>
+              </div>
+              <p class="mt-2 text-xs text-concrete-600">Вдоль стен дома и гаража бордюр не ставится и не считается.</p>
+            </div>
+
+            <!-- Смета -->
+            <div x-show="tab === 'total'" role="tabpanel">
+              <dl class="grid grid-cols-2 gap-2">
+                <div class="rounded-2xl bg-concrete-50 p-3"><dt class="text-xs text-concrete-600">Мощение</dt><dd class="text-xl font-bold" x-text="fmt(region.area) + ' м²'"></dd></div>
+                <div class="rounded-2xl bg-concrete-50 p-3"><dt class="text-xs text-concrete-600">Бордюр</dt><dd class="text-xl font-bold" x-text="curb ? fmt(region.edgeLength, 1) + ' м' : '—'"></dd></div>
+                <div class="rounded-2xl bg-concrete-50 p-3"><dt class="text-xs text-concrete-600">Поддонов · залог</dt><dd class="text-xl font-bold" x-text="`${est.pallets} · ${fmt(est.deposit, 0)} руб.`"></dd></div>
+                <div class="rounded-2xl bg-concrete-50 p-3"><dt class="text-xs text-concrete-600">Вес партии</dt><dd class="text-xl font-bold" x-text="'≈ ' + fmt(est.tons, 1) + ' т'"></dd></div>
+              </dl>
+              <ul class="mt-4 grid gap-2 text-sm">
+                <template x-for="l in est.lines" :key="l.p.slug">
+                  <li class="flex justify-between gap-3 border-b border-concrete-100 pb-2">
+                    <span><b x-text="`${l.p.model}, ${l.p.color.toLowerCase()}`"></b><br />
+                      <span class="text-concrete-600" x-text="l.p.type === 'tile' ? `${l.n} ${pl(l.n, 'ряд', 'ряда', 'рядов')} = ${fmt(l.q)} м² × ${fmt(l.p.price)}` : `${l.n} шт. × ${fmt(l.p.price)}`"></span></span>
+                    <b class="shrink-0" x-text="fmt(l.sum) + ' руб.'"></b>
+                  </li>
+                </template>
+                <li x-show="!est.lines.length" class="text-concrete-600">Добавьте дорожку или площадку</li>
+              </ul>
+              <label class="mt-3 flex cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" x-model="reserve" @change="commit()" class="size-5 accent-[#1e2226]" />Запас 5 % на подрезку</label>
+              <p class="mt-3 text-xs leading-relaxed text-concrete-600">Цены с НДС. Расчёт предварительный: плитка отгружается кратно полному ряду, залог за поддон возвращается, доставку рассчитает менеджер. Изображение схематичное, цвет и фактура могут отличаться.</p>
+            </div>
+          </div>
+
+          <div class="sticky z-10 flex items-center gap-3 border-t border-concrete-200 bg-white p-3" :class="full ? 'bottom-0' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-0'">
+            <button type="button" class="min-w-0 text-left" @click="tab = 'total'">
+              <span class="block text-xs text-concrete-600" x-text="`${fmt(region.area)} м² · поддонов ${est.pallets}`"></span>
+              <span class="block text-xl font-bold whitespace-nowrap" x-text="fmt(est.total) + ' руб.'"></span>
+            </button>
+            <button type="button" class="btn-accent ml-auto" x-show="!isAdded" :disabled="!est.lines.length" @click="addToCart()"><Icon name="cart" size={20} />В корзину</button>
+            <a href="/korzina/" class="btn-accent ml-auto" x-show="isAdded">Оформить<Icon name="arrow" size={20} /></a>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+  <script>
+    import '../../scripts/planner/planner';
+  </script>
+</Layout>
