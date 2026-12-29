@@ -196,23 +196,56 @@ export function create3d(host: HTMLElement) {
     return g;
   }
 
+  /** Крупный внедорожник: угловатый силуэт, чёрная крыша, вертикальные фонари. Без эмблем и названий марок. */
   function car(item: Item) {
     const g = new THREE.Group();
-    const w = Math.min(item.w, item.h), len = Math.max(item.w, item.h), k = w / 2;
-    const paint = std({ color: 0xd7dce2, roughness: 0.3, metalness: 0.6 });
-    const glass = std({ color: 0x2f4558, roughness: 0.1, metalness: 0.5 });
-    const tyre = std({ color: 0x1b1e21 });
-    mesh(g, new RoundedBoxGeometry(w * 0.94, 0.6, len * 0.96, 4, 0.22), paint, 0, 0.62, 0);
-    mesh(g, new RoundedBoxGeometry(w * 0.84, 0.52, len * 0.54, 4, 0.22), glass, 0, 1.08, -len * 0.04);
-    mesh(g, new RoundedBoxGeometry(w * 0.76, 0.1, len * 0.34, 2, 0.05), paint, 0, 1.36, -len * 0.06);
-    for (const x of [-k * 0.86, k * 0.86]) for (const z of [-len * 0.31, len * 0.31]) {
-      mesh(g, new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18), tyre, x, 0.33, z).rotation.z = Math.PI / 2;
-      mesh(g, new THREE.CylinderGeometry(0.18, 0.18, 0.26, 12), paint, x, 0.33, z).rotation.z = Math.PI / 2;
+    const W = Math.min(item.w, item.h), L = Math.max(item.w, item.h);
+    const paint = std({ color: 0xe6e8e4, roughness: 0.32, metalness: 0.35 });
+    const black = std({ color: 0x15181b, roughness: 0.35, metalness: 0.4 });
+    const trim = std({ color: 0x2b2f33, roughness: 0.8 });
+    const chrome = std({ color: 0xc3c8cd, roughness: 0.25, metalness: 0.8 });
+    const glass = std({ color: 0x223240, roughness: 0.08, metalness: 0.6 });
+    const rounded = (w: number, h: number, d: number, r: number, m: THREE.Material, x: number, y: number, z: number) => mesh(g, new RoundedBoxGeometry(w, h, d, 3, r), m, x, y, z);
+
+    // кузов, нижний обвес и капот
+    rounded(W * 0.94, 0.66, L * 0.97, 0.13, paint, 0, 0.78, 0);
+    rounded(W * 0.96, 0.22, L * 0.9, 0.06, trim, 0, 0.5, 0);
+    rounded(W * 0.88, 0.1, L * 0.27, 0.04, paint, 0, 1.13, L * 0.335);
+
+    // остекление: профиль сбоку (покатое лобовое, почти вертикальная корма), выдавленный на ширину
+    const side = new THREE.Shape([[L * 0.2, 1.08], [L * 0.09, 1.7], [-L * 0.44, 1.7], [-L * 0.478, 1.08]].map(([z, y]) => new THREE.Vector2(z, y)));
+    mesh(g, new THREE.ExtrudeGeometry(side, { depth: W * 0.86, bevelEnabled: false }), glass, W * 0.43, 0, 0).rotation.y = -Math.PI / 2;
+    for (const x of [-W * 0.432, W * 0.432]) {
+      for (const [z, t] of [[-L * 0.05, 0.08], [-L * 0.255, 0.08], [-L * 0.445, 0.16]]) box(g, 0.03, 0.62, t, z === -L * 0.445 ? paint : black, x, 1.39, z);
+      box(g, 0.05, 0.05, L * 0.62, chrome, x, 1.1, -L * 0.14);
     }
-    for (const x of [-k * 0.55, k * 0.55]) {
-      box(g, 0.34, 0.12, 0.04, std({ color: 0xfff6c4, emissive: 0x6b6230 }), x, 0.68, len * 0.48);
-      box(g, 0.34, 0.1, 0.04, std({ color: 0xc8402f }), x, 0.7, -len * 0.48);
+    // «парящая» крыша и рейлинги
+    rounded(W * 0.88, 0.12, L * 0.56, 0.05, black, 0, 1.76, -L * 0.17);
+    for (const x of [-W * 0.34, W * 0.34]) box(g, 0.06, 0.05, L * 0.46, chrome, x, 1.85, -L * 0.18);
+
+    // колёса с дисками и арками
+    const wheelX = W / 2 - 0.14, R = 0.43;
+    for (const x of [-wheelX, wheelX]) for (const z of [-L * 0.31, L * 0.31]) {
+      const out = Math.sign(x);
+      mesh(g, new THREE.CylinderGeometry(R, R, 0.3, 24), std({ color: 0x17191b }), x, R, z).rotation.z = Math.PI / 2;
+      mesh(g, new THREE.CylinderGeometry(R * 0.66, R * 0.66, 0.32, 24), black, x, R, z).rotation.z = Math.PI / 2;
+      for (let i = 0; i < 5; i++) box(g, 0.02, R * 0.62, 0.07, chrome, x + out * 0.165, R + Math.cos((i * Math.PI * 2) / 5) * R * 0.3, z + Math.sin((i * Math.PI * 2) / 5) * R * 0.3).rotation.x = (i * Math.PI * 2) / 5;
+      mesh(g, new THREE.CylinderGeometry(0.07, 0.07, 0.36, 12), chrome, x, R, z).rotation.z = Math.PI / 2;
+      mesh(g, new THREE.TorusGeometry(R + 0.06, 0.055, 6, 20, Math.PI), trim, out * W * 0.47, R, z).rotation.y = Math.PI / 2;
     }
+
+    // перед: решётка и узкие фары; корма: вертикальные фонари
+    const front = L * 0.485;
+    box(g, W * 0.5, 0.24, 0.04, black, 0, 0.87, front);
+    for (const y of [0.83, 0.91]) box(g, W * 0.46, 0.025, 0.02, chrome, 0, y, front + 0.025);
+    for (const x of [-W * 0.35, W * 0.35]) {
+      box(g, W * 0.17, 0.09, 0.04, std({ color: 0xfff7d6, emissive: 0x7a7040 }), x, 0.92, front);
+      box(g, 0.09, 0.36, 0.04, std({ color: 0xc8402f, emissive: 0x4a0f0a }), x * 1.04, 0.88, -front);
+    }
+    for (const z of [front, -front]) box(g, W * 0.6, 0.16, 0.05, trim, 0, 0.56, z);
+    // зеркала
+    for (const x of [-1, 1]) rounded(0.24, 0.15, 0.12, 0.04, black, x * (W / 2 + 0.05), 1.2, L * 0.15);
+
     if (item.w > item.h) g.rotation.y = Math.PI / 2;
     return g;
   }

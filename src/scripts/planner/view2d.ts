@@ -153,18 +153,36 @@ function plant(ctx: Ctx, scale: number, item: Item, cx: number, cy: number, r: n
   blob(0, 0, r * 0.62, greens[2]);
 }
 
+/** Большой внедорожник сверху: капот смотрит вниз. Без эмблем и названий марок. */
 function car(ctx: Ctx, x: number, y: number, w: number, h: number) {
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
   if (w > h) { ctx.rotate(-Math.PI / 2); [w, h] = [h, w]; }
   const box = (bx: number, by: number, bw: number, bh: number, r: number, color: string) => { ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(bx * w, by * h, bw * w, bh * h, r * w); ctx.fill(); };
-  box(-0.4, -0.42, 0.95, 0.95, 0.22, 'rgba(0,0,0,.3)');
-  for (const wy of [-0.33, 0.2]) { box(-0.52, wy, 0.12, 0.17, 0.04, '#1b1e21'); box(0.4, wy, 0.12, 0.17, 0.04, '#1b1e21'); }
-  box(-0.46, -0.49, 0.92, 0.98, 0.24, '#d7dce2');
-  box(-0.37, -0.2, 0.74, 0.5, 0.14, '#2f4558');
-  box(-0.32, -0.08, 0.64, 0.27, 0.1, '#eef1f4');
-  box(-0.36, 0.45, 0.2, 0.025, 0.02, '#fff6c4'); box(0.16, 0.45, 0.2, 0.025, 0.02, '#fff6c4');
-  box(-0.36, -0.475, 0.2, 0.02, 0.02, '#c8402f'); box(0.16, -0.475, 0.2, 0.02, 0.02, '#c8402f');
+  const shape = (pts: number[][], color: string) => { poly(ctx, pts.map(([px, py]) => [px * w, py * h])); ctx.fillStyle = color; ctx.fill(); };
+
+  box(-0.4, -0.43, 0.97, 0.96, 0.16, 'rgba(0,0,0,.32)');
+  // колёса и арки
+  for (const wy of [-0.37, 0.21]) for (const wx of [-0.52, 0.39]) box(wx, wy, 0.13, 0.17, 0.04, '#17191b');
+  box(-0.47, -0.49, 0.94, 0.98, 0.13, '#eceeeb');
+  for (const wy of [-0.375, 0.205]) for (const wx of [-0.485, 0.415]) box(wx, wy, 0.07, 0.18, 0.03, '#2b2f33');
+  // зеркала
+  box(-0.57, 0.1, 0.11, 0.05, 0.03, '#1f2327'); box(0.46, 0.1, 0.11, 0.05, 0.03, '#1f2327');
+  // капот: крышка с рёбрами
+  box(-0.39, 0.17, 0.78, 0.29, 0.07, '#f7f8f6');
+  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (const lx of [-0.24, 0.24]) { ctx.moveTo(lx * w, 0.19 * h); ctx.lineTo(lx * 0.92 * w, 0.44 * h); }
+  ctx.stroke();
+  // стёкла и чёрная «парящая» крыша
+  shape([[-0.4, 0.17], [0.4, 0.17], [0.34, 0.075], [-0.34, 0.075]], '#27333d');
+  box(-0.4, -0.45, 0.8, 0.53, 0.07, '#27333d');
+  box(-0.34, -0.405, 0.68, 0.475, 0.08, '#14171a');
+  box(-0.26, -0.13, 0.52, 0.14, 0.05, '#2c3a46'); // люк
+  box(-0.32, -0.39, 0.028, 0.44, 0.01, '#aab0b6'); box(0.292, -0.39, 0.028, 0.44, 0.01, '#aab0b6'); // рейлинги
+  // решётка, фары и вертикальные задние фонари
+  box(-0.22, 0.462, 0.44, 0.022, 0.01, '#1b1f23');
+  box(-0.42, 0.458, 0.17, 0.02, 0.01, '#fff7d6'); box(0.25, 0.458, 0.17, 0.02, 0.01, '#fff7d6');
+  box(-0.445, -0.485, 0.07, 0.06, 0.02, '#c8402f'); box(0.375, -0.485, 0.07, 0.06, 0.02, '#c8402f');
   ctx.restore();
 }
 

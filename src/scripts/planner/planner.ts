@@ -38,6 +38,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
   let gesture: Gesture | null = null;
   let history: string[] = [], at = 0;
   let cache: { key: string; value: Region } | null = null;
+  let editor: HTMLElement;
 
   const component = {
     ...M.demo(),
@@ -46,6 +47,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     models, curbs, kinds: M.KIND_NAMES, fmt: formatNumber, pl: pluralize,
 
     init(this: any) {
+      editor = this.$root;
       board = this.$refs.board;
       stage = this.$refs.stage;
       let saved: M.Project | null = null;
@@ -226,12 +228,21 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       this.commit();
     },
     keys(this: any, e: KeyboardEvent) {
-      if ((e.target as HTMLElement).matches('input, select, textarea')) return;
+      // Слушаем всё окно: Safari не даёт кнопкам фокус по клику, и событие приходит от body
+      const target = e.target as HTMLElement;
+      const inside = editor.contains(target);
+      if ((!inside && target !== document.body) || target.matches('input:not([type=checkbox]), select, textarea')) return;
+      if ((Alpine.store('lead') as any)?.open) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.shiftKey || e.code === 'KeyY' ? this.redo() : this.undo(); return; }
       if (e.key === 'Escape') { if (this.selected) this.selected = 0; else this.full = false; return; }
-      if (!this.sel || this.view !== '2d') return; // в 3D выделения не видно — не удаляем и не двигаем
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.remove(); return; }
+      if (!this.sel) return;
+      // в 3D выделение видно только в списке на вкладке «Участок»
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (this.view === '2d' || this.tab === 'plot') { e.preventDefault(); this.remove(); }
+        return;
+      }
+      if (this.view !== '2d' || !inside) return; // стрелки вне конструктора листают страницу
       const d = e.shiftKey ? 0.5 : 0.1;
       const move = ({ ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] } as Record<string, number[]>)[e.key];
       if (!move) return;

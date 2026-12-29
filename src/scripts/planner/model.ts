@@ -13,7 +13,7 @@ export type Project = {
 
 export const KINDS: Kind[] = ['area', 'path', 'house', 'garage', 'tree', 'bush', 'car'];
 export const KIND_NAMES: Record<Kind, string> = { area: 'Площадка', path: 'Дорожка', house: 'Дом', garage: 'Гараж', tree: 'Дерево', bush: 'Куст', car: 'Машина' };
-export const DEFAULT_SIZE: Record<Kind, [number, number]> = { area: [4, 4], path: [1.2, 6], house: [7, 5], garage: [4, 6], tree: [2.4, 2.4], bush: [0.9, 0.9], car: [2, 4.4] };
+export const DEFAULT_SIZE: Record<Kind, [number, number]> = { area: [4, 4], path: [1.2, 6], house: [7, 5], garage: [4, 6], tree: [2.4, 2.4], bush: [0.9, 0.9], car: [2.1, 5] };
 
 export const isPaving = (i: Item) => i.kind === 'area' || i.kind === 'path';
 export const isBuilding = (i: Item) => i.kind === 'house' || i.kind === 'garage';
@@ -36,7 +36,7 @@ export function demo(): Project {
       item(4, 'area', 11.5, 7, 5.5, 7),
       item(5, 'path', 5.9, 9, 5.6, 1.2),
       item(6, 'area', 1.5, 6.5, 3, 3),
-      item(7, 'car', 13, 8, 2, 4.4),
+      item(7, 'car', 13.2, 8, 2.1, 5),
       item(8, 'tree', 0.6, 10.2, 2.8, 2.8),
       item(9, 'tree', 8.2, 11, 2.4, 2.4),
       item(10, 'bush', 9.6, 1.4, 1, 1),
