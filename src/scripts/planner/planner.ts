@@ -3,7 +3,7 @@ import Alpine from 'alpinejs';
 import { formatNumber, pluralize } from '../../lib/format';
 import { region, type Region } from './geometry';
 import * as M from './model';
-import { estimate, type PlannerProduct } from './estimate';
+import { estimate, type Line, type PlannerProduct } from './estimate';
 import { patternsFor, pavingRelief, pavingSurface, swatch, type Pattern } from './textures';
 import { drawScene, drawSelection, handlesOf, type Camera, type Scene } from './view2d';
 import type { Shot, View3d } from './view3d';
@@ -16,16 +16,17 @@ type Gesture =
   | { type: 'pan'; start: Point; panX: number; panY: number; moved: boolean }
   | { type: 'pinch'; dist: number; mid: Point };
 
-/** Готовые сочетания: показываются только те, чьи товары есть в каталоге */
+/** Готовые сочетания (цвета — colorSlug): показываются только те, что целиком есть в каталоге */
 const COMBOS = [
-  { name: 'Осень', colors: ['staryj-gorod-korichnevyj', 'staryj-gorod-oranzhevyj'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
-  { name: 'Классика', colors: ['staryj-gorod-seryj', 'staryj-gorod-chernyj-grafit'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
-  { name: 'Шоколад', colors: ['staryj-gorod-korichnevyj', 'staryj-gorod-chernyj-grafit'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
-  { name: 'Светлый двор', colors: ['staryj-gorod-belyj', 'staryj-gorod-seryj'], curb: 'bort-trotuarnyj-seryj', pattern: 'rows' },
-  { name: 'Кирпичный', colors: ['kirpichik-60-krasnyj', 'kirpichik-60-chernyj-grafit'], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'herringbone' },
-  { name: 'Парковка', colors: ['kirpichik-80-seryj', 'kirpichik-80-sinij'], curb: 'bort-dorozhnyj-seryj', pattern: 'basket' },
+  { name: 'Осень', model: 'Старый город', colors: ['korichnevyj', 'oranzhevyj'], shares: [50, 50], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'rows' },
+  { name: 'Классика', model: 'Старый город', colors: ['seryj', 'chernyj-grafit'], shares: [60, 40], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'parquet' },
+  { name: 'Триколор', model: 'Старый город', colors: ['seryj', 'belyj', 'chernyj-grafit'], shares: [20, 30, 50], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'diagonal' },
+  { name: 'Светлый двор', model: 'Старый город', colors: ['belyj', 'seryj'], shares: [30, 70], curb: 'bort-trotuarnyj-seryj', pattern: 'across' },
+  { name: 'Кирпичный', model: 'Кирпичик 60 мм', colors: ['krasnyj', 'chernyj-grafit'], shares: [70, 30], curb: 'bort-trotuarnyj-chernyj-grafit', pattern: 'herringbone45' },
+  { name: 'Парковка', model: 'Кирпичик 80 мм', colors: ['seryj', 'sinij'], shares: [80, 20], curb: 'bort-dorozhnyj-seryj', pattern: 'basket' },
 ];
 type Combo = (typeof COMBOS)[number];
+type Color = { key: string; name: string; hex: string; product: PlannerProduct | null };
 
 const urls = new WeakMap<HTMLCanvasElement, string>();
 const url = (s: { image: HTMLCanvasElement }) => {
@@ -38,6 +39,10 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
   const tiles = products.filter((p) => p.type === 'tile');
   const curbs = products.filter((p) => p.type === 'curb');
   const models = [...new Set(tiles.map((p) => p.model))];
+  /** Все цвета, что есть в каталоге, — для любой формы */
+  const allColors = [...new Map(tiles.map((p) => [p.colorSlug, { key: p.colorSlug, name: p.color, hex: p.colorHex }])).values()];
+  const colorByKey = (key: string) => allColors.find((c) => c.key === key)!;
+  const stock = (model: string, key: string) => tiles.find((p) => p.model === model && p.colorSlug === key) ?? null;
 
   // всё, что не должно быть реактивным
   let board: HTMLCanvasElement, stage: HTMLElement;
@@ -54,8 +59,8 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
   const component = {
     ...M.demo(),
     selected: 0, tab: 'plot', view: '2d', night: false, full: false, busy: false, spinning: false,
-    combos: COMBOS.filter((c) => c.colors.every((s) => tiles.some((p) => p.slug === s))),
-    canUndo: false, canRedo: false, toast: '', link: '', added: '',
+    combos: COMBOS.filter((c) => models.includes(c.model) && c.colors.every((k) => stock(c.model, k))),
+    canUndo: false, canRedo: false, toast: '', link: '', added: '', closeup: false,
     models, curbs, kinds: M.KIND_NAMES, fmt: formatNumber, pl: pluralize,
 
     init(this: any) {
@@ -92,7 +97,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
 
     /* ---------- состояние и история ---------- */
     project(this: any): M.Project {
-      return { field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), model: this.model, colors: [...this.colors], pattern: this.pattern, curb: this.curb, reserve: this.reserve, fence: this.fence };
+      return { field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), model: this.model, colors: [...this.colors], shares: [...this.shares], pattern: this.pattern, curb: this.curb, reserve: this.reserve, fence: this.fence };
     },
     apply(this: any, p: M.Project) {
       Object.assign(this, p);
@@ -101,8 +106,10 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     /** Приводит выбор к существующим товарам (каталог мог обновиться) */
     fix(this: any) {
       if (!models.includes(this.model)) this.model = models[0];
-      const colors = this.colors.filter((s: string) => this.palette.some((p: PlannerProduct) => p.slug === s));
-      this.colors = colors.length ? colors : [this.palette[0].slug];
+      // в старых проектах и ссылках вместо цвета записан slug товара
+      const keys: string[] = this.colors.map((s: string) => tiles.find((t) => t.slug === s)?.colorSlug ?? s).filter((k: string) => colorByKey(k));
+      this.colors = keys.length ? [...new Set(keys)] : [this.palette.find((c: Color) => c.product)!.key];
+      this.shares = M.cleanShares(this.shares, this.colors.length);
       if (!this.patterns.some((p: Pattern) => p.id === this.pattern)) this.pattern = this.patterns[0].id;
       if (this.curb && !curbs.some((c) => c.slug === this.curb)) this.curb = '';
     },
@@ -141,44 +148,66 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     },
 
     /* ---------- плитка ---------- */
-    get palette(): PlannerProduct[] { return tiles.filter((p) => p.model === (this as any).model); },
-    get patterns(): Pattern[] { return patternsFor((this as any).palette[0]?.category); },
+    /** Все цвета для выбранной формы; product = null — такого в каталоге нет, изготовят под заказ */
+    get palette(): Color[] { return allColors.map((c) => ({ ...c, product: stock((this as any).model, c.key) })); },
+    /** Любой товар выбранной формы: у него берутся размер ряда, поддон и вес */
+    get ref(): PlannerProduct { return tiles.find((p) => p.model === (this as any).model)!; },
+    get patterns(): Pattern[] { return patternsFor((this as any).ref.category); },
     get patternObj(): Pattern { return (this as any).patterns.find((p: Pattern) => p.id === (this as any).pattern) ?? (this as any).patterns[0]; },
-    get hexes(): string[] { return (this as any).colors.map((s: string) => tiles.find((p) => p.slug === s)!.colorHex); },
-    get colorNames(): string { return (this as any).colors.map((s: string) => tiles.find((p) => p.slug === s)!.color.toLowerCase()).join(' + '); },
+    get hexes(): string[] { return (this as any).colors.map((k: string) => colorByKey(k).hex); },
+    colorName(key: string) { return colorByKey(key).name.split('/')[0]; },
+    colorHex(key: string) { return colorByKey(key).hex; },
+    inStock(this: any, key: string) { return Boolean(stock(this.model, key)); },
+    /** «серый 20 % + белый 30 % + черный 50 %» */
+    get colorNames(): string {
+      const self = this as any;
+      return self.colors.map((k: string, i: number) => colorByKey(k).name.toLowerCase() + (self.colors.length > 1 ? ` ${self.shares[i]} %` : '')).join(' + ');
+    },
     pickModel(this: any, m: string) {
-      const names = this.colors.map((s: string) => tiles.find((p) => p.slug === s)?.color);
       this.model = m;
-      this.colors = this.palette.filter((p: PlannerProduct) => names.includes(p.color)).map((p: PlannerProduct) => p.slug);
+      // оставляем цвета, которые есть у новой формы в каталоге
+      const keep = this.colors.filter((k: string) => stock(m, k));
+      if (keep.length !== this.colors.length) { this.colors = keep; this.shares = M.equalShares(keep.length || 1); }
       this.fix();
       this.commit();
     },
-    toggleColor(this: any, slug: string) {
-      if (!this.colors.includes(slug)) this.colors = [...this.colors, slug];
-      else if (this.colors.length > 1) this.colors = this.colors.filter((s: string) => s !== slug);
+    toggleColor(this: any, key: string) {
+      if (this.colors.includes(key)) {
+        if (this.colors.length === 1) return;
+        this.colors = this.colors.filter((k: string) => k !== key);
+      } else this.colors = [...this.colors, key];
+      this.shares = M.equalShares(this.colors.length);
       this.commit();
     },
+    setShare(this: any, i: number, value: string) {
+      const v = parseFloat(value);
+      if (isFinite(v)) this.shares = M.setShare(this.shares, i, v);
+    },
+    equalize(this: any) { this.shares = M.equalShares(this.colors.length); this.commit(); },
     applyCombo(this: any, c: Combo) {
-      this.model = tiles.find((p) => p.slug === c.colors[0])!.model;
+      this.model = c.model;
       this.colors = [...c.colors];
+      this.shares = [...c.shares];
       this.pattern = c.pattern;
       this.curb = c.curb;
       this.fix();
       this.commit();
     },
-    isCombo(this: any, c: Combo) { return String(this.colors) === String(c.colors) && this.curb === c.curb && this.pattern === c.pattern; },
+    isCombo(this: any, c: Combo) { return this.model === c.model && String(this.colors) === String(c.colors) && String(this.shares) === String(c.shares) && this.curb === c.curb && this.pattern === c.pattern; },
     comboThumb(c: Combo) {
-      const list = c.colors.map((s) => tiles.find((p) => p.slug === s)!);
+      const list = c.colors.map((k) => stock(c.model, k)!);
       const pattern = patternsFor(list[0].category).find((p) => p.id === c.pattern)!;
-      return url(swatch(pattern, list.map((p) => p.colorHex), 0.9, 0.5, 220));
+      return url(swatch(pattern, list.map((p) => p.colorHex), c.shares, 0.9, 0.5, 240));
     },
     modelThumb(m: string) {
       const p = tiles.find((t) => t.model === m)!;
-      return url(swatch(patternsFor(p.category)[0], [p.colorHex], 0.9, 0.5, 200));
+      return url(swatch(patternsFor(p.category)[0], [p.colorHex], [100], 0.9, 0.5, 240));
     },
-    colorThumb(this: any, hex: string) { return url(swatch(this.patternObj, [hex], 0.36, 0.36, 96)); },
-    patternThumb(this: any, p: Pattern) { return url(swatch(p, this.hexes, 0.9, 0.6, 200)); },
-    get sample(): string { return url(swatch((this as any).patternObj, (this as any).hexes, 1.6, 0.8, 720)); },
+    colorThumb(this: any, hex: string) { return url(swatch(this.patternObj, [hex], [100], 0.36, 0.36, 96)); },
+    patternThumb(this: any, p: Pattern) { return url(swatch(p, this.hexes, this.shares, 1.1, 0.74, 360)); },
+    get sample(): string { return url(swatch((this as any).patternObj, (this as any).hexes, (this as any).shares, 1.4, 0.8, 760)); },
+    /** Большой образец 2,4 × 1,6 м — рисуем, только когда его открыли */
+    get bigSample(): string { return (this as any).closeup ? url(swatch((this as any).patternObj, (this as any).hexes, (this as any).shares, 2.4, 1.6, 1500)) : ''; },
 
     /* ---------- объекты ---------- */
     get sel(): M.Item | undefined { return (this as any).items.find((i: M.Item) => i.id === (this as any).selected); },
@@ -259,7 +288,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       if ((Alpine.store('lead') as any)?.open) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.shiftKey || e.code === 'KeyY' ? this.redo() : this.undo(); return; }
-      if (e.key === 'Escape') { if (this.selected) this.selected = 0; else this.full = false; return; }
+      if (e.key === 'Escape') { if (this.closeup) this.closeup = false; else if (this.selected) this.selected = 0; else this.full = false; return; }
       if (!this.sel) return;
       // в 3D выделение видно только в списке на вкладке «Участок»
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -402,12 +431,12 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       return cache!.value;
     },
     scene(this: any): Scene {
-      const pattern: Pattern = this.patternObj;
+      const pattern: Pattern = this.patternObj, colors: string[] = this.hexes, shares: number[] = [...this.shares];
       const curb = curbs.find((c) => c.slug === this.curb);
       const road = curb?.category === 'bort-dorozhnyj';
       return {
         field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), region: this.region,
-        paving: pavingSurface(this.palette[0].category, this.patternObj, this.hexes),
+        pavingAt: (ppm: number) => pavingSurface(pattern, colors, shares, ppm),
         // рельеф нужен только в 3D — не считаем его лишний раз
         get relief() { return pavingRelief(pattern); },
         fence: this.fence,
@@ -460,7 +489,8 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     /* ---------- расчёт и корзина ---------- */
     get est() {
       const self = this as any;
-      return estimate(self.region.area, self.region.edgeLength, self.colors.map((s: string) => tiles.find((p) => p.slug === s)!), curbs.find((c) => c.slug === self.curb) ?? null, self.reserve, terms.palletDeposit);
+      const mix = self.colors.map((k: string, i: number) => ({ product: stock(self.model, k), ref: self.ref, color: colorByKey(k).name, share: self.shares[i] }));
+      return estimate(self.region.area, self.region.edgeLength, mix, curbs.find((c) => c.slug === self.curb) ?? null, self.reserve, terms.palletDeposit);
     },
     get addedKey(): string { return M.encode((this as any).project()); },
     get isAdded(): boolean { return (this as any).added !== '' && (this as any).added === (this as any).addedKey; },
@@ -468,11 +498,15 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       const cart = Alpine.store('cart') as any;
       const lines = this.est.lines;
       if (!lines.length) return;
-      const slugs: string[] = lines.map((l: { p: PlannerProduct }) => l.p.slug);
+      const stocked = lines.filter((l: Line) => !l.custom);
+      const slugs: string[] = stocked.map((l: Line) => l.slug);
       // позиции прошлой версии проекта, которых больше нет, убираем
       for (const s of cart.projectSlugs as string[]) if (!slugs.includes(s)) cart.remove(s);
-      for (const l of lines) cart.set(l.p.slug, l.n);
+      for (const l of stocked) cart.set(l.slug, l.n);
       cart.projectSlugs = slugs;
+      // цветов под заказ в прайсе нет — передаём их менеджеру отдельными строками
+      cart.custom = lines.filter((l: Line) => l.custom).map((l: Line) => `${l.title}: ${l.n} ${pluralize(l.n, 'ряд', 'ряда', 'рядов')} = ${formatNumber(l.q)} м², поддонов ${l.pallets}`);
+      cart.note = `Раскладка «${this.patternObj.label}», цвета: ${this.colorNames}`;
       cart.project = this.shareUrl();
       this.added = this.addedKey;
     },

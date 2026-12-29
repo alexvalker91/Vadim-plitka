@@ -113,10 +113,12 @@ document.addEventListener('alpine:init', () => {
     method: 'manipulator', town: '', payment: 'epos', months: 0,
     /** Ссылка на проект из конструктора участка и товары, которые он добавил */
     project: '', projectSlugs: [] as string[],
+    /** Из конструктора: позиции без цены (цвет под заказ) и описание раскладки */
+    custom: [] as string[], note: '',
     init() {
       this.load();
       Alpine.effect(() => {
-        const data = JSON.stringify({ items: this.items, method: this.method, town: this.town, payment: this.payment, months: this.months, project: this.project, projectSlugs: this.projectSlugs });
+        const data = JSON.stringify({ items: this.items, method: this.method, town: this.town, payment: this.payment, months: this.months, project: this.project, projectSlugs: this.projectSlugs, custom: this.custom, note: this.note });
         try { localStorage.setItem(CART_KEY, data); } catch { /* приватный режим */ }
       });
       window.addEventListener('storage', (e) => { if (e.key === CART_KEY) this.load(); });
@@ -127,12 +129,13 @@ document.addEventListener('alpine:init', () => {
         if (!d) return;
         const items = (Array.isArray(d.items) ? d.items : []).filter((i: CartItem) => i && typeof i.slug === 'string' && Number.isInteger(i.n) && i.n > 0);
         if (JSON.stringify(items) !== JSON.stringify(this.items)) this.items = items;
-        for (const k of ['method', 'town', 'payment', 'project'] as const) if (typeof d[k] === 'string') this[k] = d[k];
+        for (const k of ['method', 'town', 'payment', 'project', 'note'] as const) if (typeof d[k] === 'string') this[k] = d[k];
+        if (Array.isArray(d.custom)) this.custom = d.custom.filter((s: unknown) => typeof s === 'string').slice(0, 20);
         if (Array.isArray(d.projectSlugs)) this.projectSlugs = d.projectSlugs.filter((s: unknown) => typeof s === 'string');
         if (Number.isInteger(d.months)) this.months = d.months;
       } catch { /* повреждённые данные — начинаем с пустой корзины */ }
     },
-    get count() { return this.items.length; },
+    get count() { return this.items.length + this.custom.length; },
     qty(slug: string) { return this.items.find((i) => i.slug === slug)?.n || 0; },
     set(slug: string, n: number) {
       n = Math.min(99999, Math.floor(n));
@@ -142,9 +145,9 @@ document.addEventListener('alpine:init', () => {
       else this.items.push({ slug, n });
     },
     remove(slug: string) { this.items = this.items.filter((i) => i.slug !== slug); },
-    clear() { this.items = []; this.project = ''; this.projectSlugs = []; },
+    clear() { this.items = []; this.project = ''; this.projectSlugs = []; this.custom = []; this.note = ''; },
     /** Проект прикладываем, только пока в корзине есть хоть что-то из него */
-    get attached(): string { return this.items.some((i) => this.projectSlugs.includes(i.slug)) ? this.project : ''; },
+    get attached(): string { return this.custom.length || this.items.some((i) => this.projectSlugs.includes(i.slug)) ? this.project : ''; },
   });
 
   Alpine.store('lead', {
@@ -404,7 +407,8 @@ document.addEventListener('alpine:init', () => {
       const pay = payments.find((x) => x.id === this.cart.payment)!;
       return [
         ...this.lines.map(lineText),
-        `Итого продукция с НДС: ${money(this.total)}`,
+        ...(this.cart.custom as string[]).map((t) => `• ПОД ЗАКАЗ, цену уточнить — ${t}`),
+        `Итого продукция с НДС: ${money(this.total)}${this.cart.custom.length ? ' (без цветов под заказ)' : ''}`,
         `Поддонов ${terms.palletSize}: ${this.pallets}, залог ${money(this.deposit)} (возвратный, до ${terms.palletReturnDays} дней)`,
         `Вес партии: ~${fmt(this.tons, 1)} т`,
         `Получение: ${this.methodObj.short}${this.truck ? ' — ' + this.truck : ''}`,
@@ -412,11 +416,12 @@ document.addEventListener('alpine:init', () => {
         this.cart.method !== 'pickup' ? 'Доставка в сумму не входит — рассчитать.' : '',
         `Оплата: ${pay.label}`,
         this.halva ? `Платёж по «Халве»: ~${money(this.halvaMonthly)}/мес. × ${this.cart.months} мес. (цены без скидки)` : '',
+        this.cart.attached && this.cart.note ? this.cart.note : '',
         this.cart.attached ? `Проект участка: ${this.cart.attached}` : '',
       ].filter(Boolean).join('\n');
     },
     validate() {
-      if (!this.lines.length) return 'Корзина пуста';
+      if (!this.lines.length && !this.cart.custom.length) return 'Корзина пуста';
       if (this.cart.method !== 'pickup' && !this.cart.town.trim()) return 'Укажите населённый пункт доставки';
       if (this.customer === 'company' && !this.org.trim()) return 'Укажите название организации или ИП';
       if (this.customer === 'company' && !/^\d{9}$/.test(this.unp.trim())) return 'УНП — это 9 цифр';

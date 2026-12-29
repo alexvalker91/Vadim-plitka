@@ -5,7 +5,8 @@ export type Project = {
   field: { w: number; h: number };
   items: Item[];
   model: string;      // модель плитки из каталога
-  colors: string[];   // slug товаров (несколько = смесь поровну)
+  colors: string[];   // коды цветов (colorSlug); несколько = смесь
+  shares: number[];   // доли цветов в процентах, в сумме 100
   pattern: string;
   curb: string;       // slug борта или ''
   reserve: boolean;
@@ -56,7 +57,7 @@ export function demo(): Project {
       item('bush', 9.9, 4.6, 1, 1),
       item('bush', 17, 0.3, 0.8, 0.8),
     ],
-    model: 'Старый город', colors: ['staryj-gorod-korichnevyj', 'staryj-gorod-oranzhevyj'], pattern: 'rows',
+    model: 'Старый город', colors: ['korichnevyj', 'oranzhevyj'], shares: [50, 50], pattern: 'rows',
     curb: 'bort-trotuarnyj-chernyj-grafit', reserve: true, fence: true,
   };
 }
@@ -94,24 +95,25 @@ export function sanitize(raw: any): Project | null {
     fit(item, field);
     items.push(item);
   }
+  const colors = Array.isArray(raw.colors) ? raw.colors.map(s).filter(Boolean).slice(0, 8) : [];
   return {
+    colors, shares: cleanShares(raw.shares, colors.length),
     field, items, model: s(raw.model), pattern: s(raw.pattern), curb: s(raw.curb), reserve: raw.reserve !== false, fence: raw.fence !== false,
-    colors: Array.isArray(raw.colors) ? raw.colors.map(s).filter(Boolean).slice(0, 8) : [],
   };
 }
 
 /** Проект → строка для ссылки (base64url) и обратно */
 export function encode(p: Project): string {
-  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h]), p.fence ? 1 : 0];
+  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h]), p.fence ? 1 : 0, p.shares];
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export function decode(text: string): Project | null {
   try {
     const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-    const [v, w, h, model, colors, pattern, curb, reserve, items, fence] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+    const [v, w, h, model, colors, pattern, curb, reserve, items, fence, shares] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
     if (v !== 1) return null;
-    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4] })) });
+    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, shares, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4] })) });
   } catch {
     return null;
   }
@@ -155,4 +157,56 @@ export function fenceRuns(items: Item[], field: Project['field']) {
     if (length - at > 0.2) runs.push([at, length]);
     return { side, length, runs };
   });
+}
+
+/* ---------- доли цветов в смеси, % ---------- */
+export const SHARE_MIN = 5;
+
+export function equalShares(n: number) {
+  const base = Math.floor(100 / Math.max(1, n));
+  return Array.from({ length: n }, (_, i) => base + (i < 100 - base * n ? 1 : 0));
+}
+
+/** Делит total между цветами idx в прежней пропорции, не меньше SHARE_MIN каждому */
+function split(shares: number[], idx: number[], total: number, out: number[]) {
+  let rest = total, free = idx;
+  // сначала фиксируем тех, кому по пропорции досталось бы меньше минимума
+  for (;;) {
+    const sum = free.reduce((s, j) => s + shares[j], 0);
+    const small = free.filter((j) => (sum > 0 ? (shares[j] / sum) * rest : rest / free.length) < SHARE_MIN);
+    if (!small.length || small.length === free.length) break;
+    for (const j of small) { out[j] = SHARE_MIN; rest -= SHARE_MIN; }
+    free = free.filter((j) => !small.includes(j));
+  }
+  const sum = free.reduce((s, j) => s + shares[j], 0);
+  for (const j of free) out[j] = Math.floor(sum > 0 ? (shares[j] / sum) * rest : rest / free.length);
+  // остаток от округления — самой большой доле
+  const top = free.reduce((a, b) => (out[b] > out[a] ? b : a), free[0]);
+  out[top] += total - idx.reduce((s, j) => s + out[j], 0);
+}
+
+/**
+ * Задаёт долю цвета i. Разницу забирают цвета ниже в списке, а уже заданные выше не меняются —
+ * так можно набрать, например, 20 / 30 / 50 по очереди. Если внизу не хватает, делятся верхние.
+ */
+export function setShare(shares: number[], i: number, value: number) {
+  const n = shares.length;
+  if (n < 2) return [100];
+  const mine = Math.round(clamp(value, SHARE_MIN, 100 - SHARE_MIN * (n - 1)));
+  const out = [...shares];
+  out[i] = mine;
+  const before = shares.map((_, j) => j).slice(0, i), after = shares.map((_, j) => j).slice(i + 1);
+  const room = 100 - mine - before.reduce((s, j) => s + shares[j], 0);
+  if (after.length && room >= SHARE_MIN * after.length) split(shares, after, room, out);
+  else {
+    for (const j of after) out[j] = SHARE_MIN;
+    split(shares, before, 100 - mine - SHARE_MIN * after.length, out);
+  }
+  return out;
+}
+
+/** Доли из ссылки или памяти: если они не складываются в 100 — делим поровну */
+export function cleanShares(raw: unknown, n: number) {
+  const ok = Array.isArray(raw) && raw.length === n && raw.every((v) => Number.isInteger(v) && v >= 1 && v <= 100) && raw.reduce((s, v) => s + v, 0) === 100;
+  return ok ? [...(raw as number[])] : equalShares(n);
 }

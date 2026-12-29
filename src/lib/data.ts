@@ -62,7 +62,7 @@ export const isTile = (p: Product) => categoryById(p.category).type === 'tile';
 /** Данные для калькулятора и каталога на клиенте (без длинных описаний). */
 export const clientProducts = () =>
   products.map((p) => ({
-    slug: p.slug, category: p.category, model: p.model, name: p.name, color: p.color, colorHex: p.colorHex,
+    slug: p.slug, category: p.category, model: p.model, name: p.name, color: p.color, colorSlug: p.colorSlug, colorHex: p.colorHex,
     thickness: p.thickness ?? null, unit: p.unit, price: p.price, oldPrice: p.oldPrice,
     sqmPerRow: p.sqmPerRow ?? null, rowsPerPallet: p.rowsPerPallet ?? null, pcsPerPallet: p.pcsPerPallet ?? null,
     weight: p.weightPerSqm ?? p.weightPerM ?? null,

@@ -7,7 +7,8 @@ import { concreteSurface, fillSurface, grassSurface, roofSurface, woodSurface, t
 /** экран = (ox, oy) + метры × scale */
 export type Camera = { scale: number; ox: number; oy: number };
 export type Curb = { color: string; width: number; height: number };
-export type Scene = { field: Project['field']; items: Item[]; region: Region; paving: Surface; relief: Surface; curb: Curb | null; fence: boolean };
+/** pavingAt(ppm) — фактура покрытия под нужную чёткость; relief — только для 3D */
+export type Scene = { field: Project['field']; items: Item[]; region: Region; pavingAt: (ppm: number) => Surface; relief: Surface; curb: Curb | null; fence: boolean };
 type Ctx = CanvasRenderingContext2D;
 
 const poly = (ctx: Ctx, pts: number[][]) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
@@ -73,7 +74,9 @@ export function drawScene(ctx: Ctx, cam: Camera, width: number, height: number, 
         ctx.rect(x, y, Math.round(X(c.x + c.w)) - x, Math.round(Y(c.y + c.h)) - y);
       }
     };
-    paved(); fillSurface(ctx, s.paving, ox, oy, scale);
+    // чёткость фактуры по реальному размеру метра на экране
+    const need = scale * ctx.getTransform().a;
+    paved(); fillSurface(ctx, s.pavingAt(need <= 90 ? 90 : need <= 170 ? 160 : 256), ox, oy, scale);
     // затенение у краёв — покрытие выглядит объёмным
     ctx.save(); paved(); ctx.clip();
     const d = 0.28 * scale;

@@ -2,11 +2,28 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { isBuilding, isHole, isPlant } from './model';
 import { buildScene, type Kit } from './models3d';
 import { canvas, concreteSurface, grassSurface, random } from './textures';
 import type { Scene } from './view2d';
 
-export type Shot = 'overview' | 'street' | 'top';
+export type Shot = 'overview' | 'street' | 'top' | 'closeup';
+
+/** Свободное место на плитке для ракурса «Плитка»: ни над ним, ни там, где встанет камера, нет машины, стен и крон */
+function openPaving(s: Scene) {
+  const blockers = s.items.filter((i) => i.kind === 'car' || isBuilding(i) || isPlant(i) || isHole(i));
+  const clear = (x: number, y: number) => Math.min(1.5, ...blockers.map((b) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h))));
+  const paved = (x: number, y: number) => s.region.cells.some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+  let best = { x: s.field.w / 2, y: s.field.h / 2, score: -1 };
+  for (let x = 0.25; x < s.field.w; x += 0.5) for (let y = 0.25; y < s.field.h; y += 0.5) {
+    if (!paved(x, y)) continue;
+    // камера встаёт правее и «ниже» по плану, смещение совпадает с ракурсом closeup
+    const around = [[-0.8, 0], [0.8, 0], [0, -0.8], [0, 0.8]].filter(([dx, dy]) => paved(x + dx, y + dy)).length;
+    const score = Math.min(clear(x, y), clear(x + 0.55, y + 0.85), clear(x + 1.1, y + 1.7)) + around * 0.2;
+    if (score > best.score) best = { x, y, score };
+  }
+  return best;
+}
 
 /** Панорама неба: по ней же считаются отражения в стёклах и на кузове */
 function sky(night: boolean) {
@@ -94,6 +111,7 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
   let content = new THREE.Group();
   let frame = 0, motion = 0, size = { w: 0, h: 0 }, framed = '', night = false;
   let field = { w: 18, h: 14 };
+  let focus = new THREE.Vector3(); // куда смотреть в ракурсе «Плитка»
 
   const draw = () => renderer.render(scene, camera);
   const render = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
@@ -122,6 +140,7 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
   function place(shot: Shot) {
     const narrow = camera.aspect < 1.15 ? 1.15 / Math.max(camera.aspect, 0.6) : 1;
     const reach = Math.max(field.w, field.h) * narrow;
+    if (shot === 'closeup') return { position: focus.clone().add(new THREE.Vector3(1.1 * narrow, 2.1 * narrow, 1.7 * narrow)), target: focus.clone() };
     if (shot === 'top') return { position: new THREE.Vector3(0, reach * 1.5, 0.05), target: new THREE.Vector3() };
     if (shot === 'street') return { position: new THREE.Vector3(field.w * 0.1 * narrow, 3, field.h / 2 + 10 * narrow), target: new THREE.Vector3(field.w * 0.03, 1.2, -field.h * 0.1) };
     return { position: new THREE.Vector3(reach * 0.45, reach * 0.65, reach * 0.92), target: new THREE.Vector3(0, 0.2, field.h * 0.02) };
@@ -157,6 +176,8 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
     if (textures.size > 30) { textures.forEach((t) => t.dispose()); textures.clear(); }
     night = isNight;
     field = s.field;
+    const open = openPaving(s);
+    focus = new THREE.Vector3(open.x - s.field.w / 2, 0, open.y - s.field.h / 2);
     content = new THREE.Group();
     const { region, curb } = s;
     const X = (x: number) => x - field.w / 2, Z = (y: number) => y - field.h / 2;
@@ -178,20 +199,21 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
     ground(new THREE.CircleGeometry(300, 64), 600 / grass.w, 600 / grass.h, 0xdde3cc, -0.04);
 
     // покрытие: одна сетка, цвет и рельеф из фактуры
+    const paving = s.pavingAt(256);
     if (region.cells.length) {
       const pos: number[] = [], uv: number[] = [], normal: number[] = [];
       for (const c of region.cells) {
         for (const [x, y] of [[c.x, c.y], [c.x, c.y + c.h], [c.x + c.w, c.y + c.h], [c.x, c.y], [c.x + c.w, c.y + c.h], [c.x + c.w, c.y]]) {
           pos.push(X(x), 0.055, Z(y));
           normal.push(0, 1, 0);
-          uv.push(x / s.paving.w, 1 - y / s.paving.h);
+          uv.push(x / paving.w, 1 - y / paving.h);
         }
       }
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      const map = texture(s.paving.image), bumps = texture(s.relief.image);
+      const map = texture(paving.image), bumps = texture(s.relief.image);
       map.repeat.set(1, 1);
       bumps.colorSpace = THREE.NoColorSpace;
       const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, normalMap: bumps, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.78 }));
