@@ -1,7 +1,14 @@
 // Модель проекта участка: объекты, значения по умолчанию, проверка, ссылка на проект. Единицы — метры.
+import { lineLength, spline, type Pt } from './curve';
 export type Kind = 'area' | 'path' | 'house' | 'garage' | 'tree' | 'bush' | 'car' | 'thuja' | 'flowers';
 /** x,y,w,h — прямоугольник до поворота; angle — градусы вокруг его центра (нет поля = прямо) */
-export type Item = { id: number; kind: Kind; x: number; y: number; w: number; h: number; angle?: number };
+export type Item = {
+  id: number; kind: Kind; x: number; y: number; w: number; h: number; angle?: number;
+  /** изогнутая дорожка: опорные точки; тогда w — ширина, h — длина, x,y — левый верхний угол линии */
+  pts?: Pt[]; closed?: boolean;
+};
+export const CURVE_WIDTH: [number, number] = [0.6, 4];
+export const MAX_POINTS = 60;
 export type Project = {
   field: { w: number; h: number };
   items: Item[];
@@ -26,7 +33,7 @@ export const isPlant = (i: Item) => i.kind === 'tree' || i.kind === 'bush' || i.
 /** Клумба вырезает плитку под собой */
 export const isHole = (i: Item) => i.kind === 'flowers';
 /** Под любым углом можно поставить то, что лежит на земле: дорожки, площадки и клумбы */
-export const isRotatable = (i: Item) => isPaving(i) || isHole(i);
+export const isRotatable = (i: Item) => (isPaving(i) && !i.pts) || isHole(i);
 /** Порядок наложения на плане: плитка снизу, растения сверху */
 export const layer = (i: Item) => (isPaving(i) ? 0 : isHole(i) ? 1 : i.kind === 'car' ? 2 : isBuilding(i) ? 3 : 4);
 
@@ -70,6 +77,7 @@ export const normAngle = (a: number) => ((((a + 90) % 180) + 180) % 180) - 90;
 
 /** Держит объект в границах участка и допустимых размеров */
 export function fit(item: Item, field: Project['field']) {
+  if (item.pts) return fitCurve(item, field);
   if (item.angle !== undefined) {
     let a = Math.round(normAngle(item.angle));
     // ровно 90° — это тот же прямой прямоугольник, только со сменой сторон
@@ -98,6 +106,37 @@ export function fit(item: Item, field: Project['field']) {
   item.y = Math.round((clamp(cy0, bh / 2, field.h - bh / 2) - item.h / 2) * 100) / 100;
 }
 
+function fitCurve(item: Item, field: Project['field']) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  item.pts = item.pts!.map(([x, y]) => [r2(clamp(x, 0, field.w)), r2(clamp(y, 0, field.h))] as Pt);
+  item.w = round(clamp(item.w, ...CURVE_WIDTH));
+  if (item.pts.length < 3) delete item.closed;
+  delete item.angle;
+  item.x = Math.min(...item.pts.map((p) => p[0]));
+  item.y = Math.min(...item.pts.map((p) => p[1]));
+  item.h = round(lineLength(spline(item.pts, item.closed), item.closed));
+}
+
+/** Сдвигает изогнутую дорожку целиком, не искажая её у края участка */
+export function moveCurve(item: Item, dx: number, dy: number, field: Project['field']) {
+  const xs = item.pts!.map((p) => p[0]), ys = item.pts!.map((p) => p[1]);
+  dx = clamp(dx, -Math.min(...xs), field.w - Math.max(...xs));
+  dy = clamp(dy, -Math.min(...ys), field.h - Math.max(...ys));
+  item.pts = item.pts!.map(([x, y]) => [x + dx, y + dy] as Pt);
+  fit(item, field);
+}
+
+/** Прямая дорожка → изогнутая: три точки вдоль длинной стороны */
+export function toCurve(item: Item) {
+  const a = ((item.angle ?? 0) * Math.PI) / 180, long = item.h >= item.w;
+  const length = long ? item.h : item.w, width = long ? item.w : item.h;
+  const [ux, uy] = long ? [-Math.sin(a), Math.cos(a)] : [Math.cos(a), Math.sin(a)];
+  const cx = item.x + item.w / 2, cy = item.y + item.h / 2;
+  item.pts = [-0.5, 0, 0.5].map((k) => [cx + ux * length * k, cy + uy * length * k] as Pt);
+  item.w = clamp(width, ...CURVE_WIDTH);
+  delete item.angle;
+}
+
 /** Примагничивание: на сколько сдвинуть значения values, чтобы одно из них совпало с ближайшим краем targets */
 export function magnet(values: number[], targets: number[], dist = 0.18) {
   let best = 0, delta = dist;
@@ -105,8 +144,8 @@ export function magnet(values: number[], targets: number[], dist = 0.18) {
   return best;
 }
 export const edgesOf = (items: Item[], field: Project['field'], skip: number) => ({
-  x: [0, field.w, ...items.filter((i) => i.id !== skip && !isPlant(i) && !i.angle).flatMap((i) => [i.x, i.x + i.w])],
-  y: [0, field.h, ...items.filter((i) => i.id !== skip && !isPlant(i) && !i.angle).flatMap((i) => [i.y, i.y + i.h])],
+  x: [0, field.w, ...items.filter((i) => i.id !== skip && !isPlant(i) && !i.angle && !i.pts).flatMap((i) => [i.x, i.x + i.w])],
+  y: [0, field.h, ...items.filter((i) => i.id !== skip && !isPlant(i) && !i.angle && !i.pts).flatMap((i) => [i.y, i.y + i.h])],
 });
 
 /** Разбор проекта из localStorage или ссылки: всё чужое и некорректное отбрасывается */
@@ -121,6 +160,10 @@ export function sanitize(raw: any): Project | null {
     if (!KINDS.includes(r?.kind) || [r.x, r.y, r.w, r.h].some((v) => n(v) === null)) continue;
     const item: Item = { id: items.length + 1, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h };
     if (n(r.angle)) item.angle = r.angle;
+    if (item.kind === 'path' && Array.isArray(r.pts)) {
+      const pts = r.pts.slice(0, MAX_POINTS).filter((p: unknown) => Array.isArray(p) && n(p[0]) !== null && n(p[1]) !== null).map((p: number[]) => [p[0], p[1]] as Pt);
+      if (pts.length >= 2) { item.pts = pts; item.closed = r.closed === true && pts.length >= 3; if (!item.closed) delete item.closed; }
+    }
     fit(item, field);
     items.push(item);
   }
@@ -133,7 +176,7 @@ export function sanitize(raw: any): Project | null {
 
 /** Проект → строка для ссылки (base64url) и обратно */
 export function encode(p: Project): string {
-  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h, ...(i.angle ? [i.angle] : [])]), p.fence ? 1 : 0, p.shares];
+  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h, ...(i.pts ? [0, i.pts.flatMap(([x, y]) => [Math.round(x * 20), Math.round(y * 20)]), i.closed ? 1 : 0] : i.angle ? [i.angle] : [])]), p.fence ? 1 : 0, p.shares];
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -142,7 +185,11 @@ export function decode(text: string): Project | null {
     const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
     const [v, w, h, model, colors, pattern, curb, reserve, items, fence, shares] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
     if (v !== 1) return null;
-    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, shares, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4], angle: i[5] })) });
+    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, shares, items: items.map((i: any[]) => ({
+      kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4], angle: i[5], closed: i[7] === 1,
+      // точки кривой записаны целыми числами: 1 = 5 см
+      pts: Array.isArray(i[6]) ? Array.from({ length: Math.floor(i[6].length / 2) }, (_, k) => [i[6][k * 2] / 20, i[6][k * 2 + 1] / 20]) : undefined,
+    })) });
   } catch {
     return null;
   }

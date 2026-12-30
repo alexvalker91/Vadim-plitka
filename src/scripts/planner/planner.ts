@@ -1,11 +1,12 @@
 // Конструктор участка (/ukladka/konstruktor/): Alpine-компонент `planner`. Подключается только на этой странице.
 import Alpine from 'alpinejs';
 import { formatNumber, pluralize } from '../../lib/format';
-import { contains, region, type Region } from './geometry';
+import { contains, region, type Rect, type Region } from './geometry';
 import * as M from './model';
+import { distanceTo, fromStroke, spline, type Pt } from './curve';
 import { estimate, type Line, type PlannerProduct } from './estimate';
 import { patternsFor, pavingRelief, pavingSurface, swatch, type Pattern } from './textures';
-import { drawScene, drawSelection, handlesOf, type Camera, type Scene } from './view2d';
+import { drawScene, drawSelection, drawStroke, handlesOf, type Camera, type Scene } from './view2d';
 import type { Shot, View3d } from './view3d';
 
 const KEY = 'gb-planner-v2';
@@ -14,6 +15,8 @@ type Gesture =
   | { type: 'move'; id: number; dx: number; dy: number }
   | { type: 'resize'; id: number; handle: string; from: M.Item }
   | { type: 'rotate'; id: number; from: M.Item; grab: number }
+  | { type: 'node'; id: number; index: number; start: Point; moved: boolean }
+  | { type: 'draw'; stroke: Pt[] }
   | { type: 'pan'; start: Point; panX: number; panY: number; moved: boolean }
   | { type: 'pinch'; dist: number; mid: Point };
 
@@ -54,6 +57,8 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
   const pointers = new Map<number, Point>();
   let gesture: Gesture | null = null;
   let history: string[] = [], at = 0;
+  let tap = { index: -1, time: 0 }; // для двойного нажатия по точке кривой
+  const STROKE_WIDTH = 1.2;
   let cache: { key: string; value: Region } | null = null;
   let editor: HTMLElement;
 
@@ -61,7 +66,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     ...M.demo(),
     selected: 0, tab: 'plot', view: '2d', night: false, full: false, busy: false, spinning: false,
     combos: COMBOS.filter((c) => models.includes(c.model) && c.colors.every((k) => stock(c.model, k))),
-    canUndo: false, canRedo: false, toast: '', link: '', added: '', closeup: false,
+    canUndo: false, canRedo: false, toast: '', link: '', added: '', closeup: false, drawing: false, node: -1,
     models, curbs, kinds: M.KIND_NAMES, fmt: formatNumber, pl: pluralize,
 
     init(this: any) {
@@ -79,7 +84,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       // не даём странице прокручиваться, если палец попал в объект или план развёрнут
       board.addEventListener('touchstart', (e) => {
         const p = this.local(e.touches[0]);
-        if (this.full || e.touches.length > 1 || this.handleAt(p, true) || this.itemAt(this.world(p))) e.preventDefault();
+        if (this.full || this.drawing || e.touches.length > 1 || this.handleAt(p, true) || this.itemAt(this.world(p))) e.preventDefault();
       }, { passive: false });
       board.addEventListener('wheel', (e) => {
         if (!(e.ctrlKey || e.metaKey || this.full)) return; // обычная прокрутка листает страницу
@@ -90,7 +95,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
 
       Alpine.effect(() => {
         const data = JSON.stringify(this.project());
-        void [this.selected, this.view, this.night, this.full];
+        void [this.selected, this.view, this.night, this.full, this.node, this.drawing];
         try { localStorage.setItem(KEY, data); } catch { /* приватный режим */ }
         this.request();
       });
@@ -98,7 +103,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
 
     /* ---------- состояние и история ---------- */
     project(this: any): M.Project {
-      return { field: { ...this.field }, items: this.items.map((i: M.Item) => ({ ...i })), model: this.model, colors: [...this.colors], shares: [...this.shares], pattern: this.pattern, curb: this.curb, reserve: this.reserve, fence: this.fence };
+      return { field: { ...this.field }, items: this.items.map((i: M.Item) => (i.pts ? { ...i, pts: i.pts.map((q) => [...q] as Pt) } : { ...i })), model: this.model, colors: [...this.colors], shares: [...this.shares], pattern: this.pattern, curb: this.curb, reserve: this.reserve, fence: this.fence };
     },
     apply(this: any, p: M.Project) {
       Object.assign(this, p);
@@ -126,6 +131,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       const next = history[at + step];
       if (!next) return;
       at += step;
+      this.node = -1;
       this.apply(JSON.parse(next));
       if (!this.sel) this.selected = 0;
       this.marks();
@@ -225,26 +231,80 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       const item: M.Item = { id: Math.max(0, ...this.items.map((i: M.Item) => i.id)) + 1, kind, x: mid.x - w / 2 + step, y: mid.y - h / 2 + step, w, h };
       M.fit(item, this.field);
       this.items.push(item);
-      this.selected = item.id;
+      this.pick(item.id);
       this.commit();
+    },
+    pick(this: any, id: number) {
+      if (id !== this.selected) this.node = -1;
+      this.selected = id;
+    },
+    /* ---------- изогнутые дорожки ---------- */
+    toggleDraw(this: any) {
+      this.drawing = !this.drawing;
+      if (!this.drawing) return;
+      this.pick(0);
+      this.view === '3d' && this.setView('2d');
+      stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    },
+    finishStroke(this: any, stroke: Pt[]) {
+      this.drawing = false;
+      const curve = fromStroke(stroke);
+      if (!curve) return this.notify('Нарисуйте подлиннее: нажмите и ведите');
+      if (this.items.length >= M.MAX_ITEMS) return this.notify('Слишком много объектов на участке');
+      const item: M.Item = { id: Math.max(0, ...this.items.map((i: M.Item) => i.id)) + 1, kind: 'path', x: 0, y: 0, w: STROKE_WIDTH, h: 0, pts: curve.pts, ...(curve.closed ? { closed: true } : {}) };
+      M.fit(item, this.field);
+      this.items.push(item);
+      this.pick(item.id);
+      this.commit();
+      this.notify('Готово. Тяните белые точки, чтобы поправить изгиб');
+    },
+    get curve(): M.Item | undefined { const s = (this as any).sel; return s?.pts ? s : undefined; },
+    removeNode(this: any) {
+      const item = this.curve;
+      if (!item || this.node < 0 || item.pts.length <= 2) return;
+      item.pts = item.pts.filter((_: Pt, i: number) => i !== this.node);
+      this.node = -1;
+      M.fit(item, this.field);
+      this.commit();
+    },
+    setClosed(this: any, closed: boolean) {
+      const item = this.curve;
+      if (!item) return;
+      if (closed && item.pts.length < 3) return this.notify('Добавьте ещё точку, чтобы замкнуть');
+      if (closed) item.closed = true; else delete item.closed;
+      M.fit(item, this.field);
+      this.commit();
+    },
+    setWidth(this: any, value: string) {
+      const item = this.curve, v = parseFloat(value.replace(',', '.'));
+      if (!item || !isFinite(v)) return;
+      item.w = v;
+      M.fit(item, this.field);
     },
     remove(this: any) {
       this.items = this.items.filter((i: M.Item) => i.id !== this.selected);
-      this.selected = 0;
+      this.pick(0);
       this.commit();
     },
     duplicate(this: any) {
       if (!this.sel || this.items.length >= M.MAX_ITEMS) return;
       const copy: M.Item = { ...this.sel, id: Math.max(...this.items.map((i: M.Item) => i.id)) + 1, x: this.sel.x + 0.6, y: this.sel.y + 0.6 };
+      if (copy.pts) copy.pts = copy.pts.map(([x, y]) => [x + 0.6, y + 0.6] as Pt);
       M.fit(copy, this.field);
       this.items.push(copy);
-      this.selected = copy.id;
+      this.pick(copy.id);
       this.commit();
     },
     /** Кнопка «Повернуть»: ещё на 90° */
     rotate(this: any) {
       const item = this.sel;
       if (!item) return;
+      if (item.pts) {
+        const cx = item.x + (Math.max(...item.pts.map((p: Pt) => p[0])) - item.x) / 2, cy = item.y + (Math.max(...item.pts.map((p: Pt) => p[1])) - item.y) / 2;
+        item.pts = item.pts.map(([x, y]: Pt) => [cx - (y - cy), cy + (x - cx)] as Pt);
+        M.moveCurve(item, 0, 0, this.field);
+        return this.commit();
+      }
       if (item.angle) {
         item.angle += 90;
         M.fit(item, this.field);
@@ -266,6 +326,10 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     setSel(this: any, key: 'x' | 'y' | 'w' | 'h', value: string) {
       const item = this.sel, v = parseFloat(value.replace(',', '.'));
       if (!item || !isFinite(v)) return;
+      if (item.pts) {
+        M.moveCurve(item, key === 'x' ? v - item.x : 0, key === 'y' ? v - item.y : 0, this.field);
+        return this.commit();
+      }
       item[key] = v;
       if (M.isPlant(item) && (key === 'w' || key === 'h')) item.w = item.h = v;
       M.fit(item, this.field);
@@ -293,11 +357,12 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       if ((Alpine.store('lead') as any)?.open) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.shiftKey || e.code === 'KeyY' ? this.redo() : this.undo(); return; }
-      if (e.key === 'Escape') { if (this.closeup) this.closeup = false; else if (this.selected) this.selected = 0; else this.full = false; return; }
+      if (e.key === 'Escape') { if (this.closeup) this.closeup = false; else if (this.drawing) this.drawing = false; else if (this.selected) this.pick(0); else this.full = false; return; }
       if (!this.sel) return;
       // в 3D выделение видно только в списке на вкладке «Участок»
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (this.view === '2d' || this.tab === 'plot') { e.preventDefault(); this.remove(); }
+        // у кривой с выбранной точкой убираем точку, а не всю дорожку
+        if (this.view === '2d' || this.tab === 'plot') { e.preventDefault(); this.curve && this.node >= 0 && this.curve.pts.length > 2 ? this.removeNode() : this.remove(); }
         return;
       }
       if (this.view !== '2d' || !inside) return; // стрелки вне конструктора листают страницу
@@ -305,8 +370,14 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       const move = ({ ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] } as Record<string, number[]>)[e.key];
       if (!move) return;
       e.preventDefault();
-      this.sel.x += move[0]; this.sel.y += move[1];
-      M.fit(this.sel, this.field);
+      if (this.curve && this.node >= 0) {
+        this.curve.pts[this.node] = [this.curve.pts[this.node][0] + move[0], this.curve.pts[this.node][1] + move[1]];
+        M.fit(this.curve, this.field);
+      } else if (this.curve) M.moveCurve(this.curve, move[0], move[1], this.field);
+      else {
+        this.sel.x += move[0]; this.sel.y += move[1];
+        M.fit(this.sel, this.field);
+      }
       this.commit();
     },
 
@@ -321,7 +392,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     },
     itemAt(this: any, p: Point): M.Item | undefined {
       return [...this.items].sort((a: M.Item, b: M.Item) => M.layer(a) - M.layer(b)).reverse()
-        .find((i: M.Item) => contains(i, p.x, p.y));
+        .find((i: M.Item) => (i.pts ? distanceTo(spline(i.pts, i.closed), p.x, p.y, i.closed) <= i.w / 2 + 0.15 : contains(i, p.x, p.y)));
     },
     down(this: any, e: PointerEvent) {
       if (e.button > 0 || pointers.size >= 2) return;
@@ -335,7 +406,26 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
         gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
         return;
       }
+      if (this.drawing) {
+        const w = this.world(p);
+        gesture = { type: 'draw', stroke: [[w.x, w.y]] };
+        return;
+      }
       const handle = this.handleAt(p, e.pointerType === 'touch');
+      if (handle?.id === 'bend' || (handle && this.curve)) {
+        const item = this.sel;
+        let index = Number(handle.id.slice(1));
+        if (handle.id === 'bend') { M.toCurve(item); M.fit(item, this.field); index = 1; }
+        else if (handle.id[0] === 'm') {
+          if (item.pts.length >= M.MAX_POINTS) return;
+          const w = this.world(p);
+          item.pts = [...item.pts.slice(0, index + 1), [w.x, w.y] as Pt, ...item.pts.slice(index + 1)];
+          index += 1;
+        }
+        this.node = index;
+        gesture = { type: 'node', id: item.id, index, start: p, moved: handle.id[0] !== 'p' };
+        return;
+      }
       if (handle) {
         const from = { ...this.sel }, w = this.world(p);
         // угол, под которым взялись за ручку: дальше поворачиваем на разницу
@@ -346,6 +436,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       }
       const w = this.world(p), item = this.itemAt(w);
       if (item) {
+        this.node = -1;
         this.selected = item.id;
         gesture = { type: 'move', id: item.id, dx: w.x - item.x, dy: w.y - item.y };
       } else gesture = { type: 'pan', start: p, panX, panY, moved: false };
@@ -355,8 +446,8 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       if (!pointers.has(e.pointerId)) {
         if (e.pointerType === 'mouse') {
           const h = this.handleAt(p, false);
-          board.style.cursor = h
-            ? h.id === 'rot' ? 'grab' : this.sel.angle ? 'crosshair' : `${({ n: 'ns', s: 'ns', e: 'ew', w: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' } as Record<string, string>)[h.id]}-resize`
+          board.style.cursor = this.drawing ? 'crosshair' : h
+            ? h.id === 'bend' || this.curve ? 'grab' : h.id === 'rot' ? 'grab' : this.sel.angle ? 'crosshair' : `${({ n: 'ns', s: 'ns', e: 'ew', w: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' } as Record<string, string>)[h.id]}-resize`
             : this.itemAt(this.world(p)) ? 'move' : 'grab';
         }
         return;
@@ -371,6 +462,21 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
         this.zoomAt(dist / (g.dist || dist), mid);
         panX -= (mid.x - g.mid.x) / cam.scale; panY -= (mid.y - g.mid.y) / cam.scale;
         g.dist = dist; g.mid = mid;
+      } else if (g.type === 'draw') {
+        const w = this.world(p), last = g.stroke[g.stroke.length - 1];
+        const next: Pt = [M.clamp(w.x, 0, this.field.w), M.clamp(w.y, 0, this.field.h)];
+        if (Math.hypot(next[0] - last[0], next[1] - last[1]) > 0.08) g.stroke.push(next);
+      } else if (g.type === 'node') {
+        const item = this.items.find((i: M.Item) => i.id === g.id);
+        if (!item?.pts || (!g.moved && Math.hypot(p.x - g.start.x, p.y - g.start.y) < 5)) return;
+        g.moved = true;
+        const w = this.world(p);
+        const q: Pt = [M.round(w.x), M.round(w.y)];
+        // конец дорожки прилипает к другому её концу — так замыкается кольцо
+        const other = g.index === 0 ? item.pts[item.pts.length - 1] : g.index === item.pts.length - 1 ? item.pts[0] : null;
+        item.pts = item.pts.map((old: Pt, i: number) => (i === g.index ? q : old));
+        if (other && item.pts.length > 3 && !item.closed && Math.hypot(q[0] - other[0], q[1] - other[1]) < 0.4) item.pts[g.index] = [...other] as Pt;
+        M.fit(item, this.field);
       } else if (g.type === 'pan') {
         if (!g.moved && Math.hypot(p.x - g.start.x, p.y - g.start.y) < 6) return;
         g.moved = true;
@@ -387,12 +493,27 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     },
     up(this: any, e: PointerEvent) {
       if (!pointers.delete(e.pointerId)) return;
-      if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') this.selected = 0;
+      if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') this.pick(0);
+      if (gesture?.type === 'draw') { const stroke = gesture.stroke; gesture = null; if (e.type === 'pointerup') this.finishStroke(stroke); else this.drawing = false; }
+      if (gesture?.type === 'node') {
+        const item = this.curve;
+        if (item && !gesture.moved && e.type === 'pointerup') {
+          // два быстрых нажатия по точке убирают её
+          if (tap.index === gesture.index && Date.now() - tap.time < 400) { tap = { index: -1, time: 0 }; gesture = null; this.removeNode(); }
+          else tap = { index: gesture.index, time: Date.now() };
+        } else if (item) {
+          // свели концы — замыкаем
+          const [a, b] = [item.pts[0], item.pts[item.pts.length - 1]];
+          if (!item.closed && item.pts.length > 3 && a[0] === b[0] && a[1] === b[1]) { item.pts = item.pts.slice(0, -1); item.closed = true; this.node = -1; M.fit(item, this.field); }
+        }
+        if (gesture) this.commit();
+      }
       if (gesture?.type === 'move' || gesture?.type === 'resize' || gesture?.type === 'rotate') this.commit();
       gesture = null;
       this.request();
     },
     dragTo(this: any, item: M.Item, x: number, y: number) {
+      if (item.pts) return M.moveCurve(item, M.round(x) - item.x, M.round(y) - item.y, this.field);
       x = M.round(x); y = M.round(y);
       if (!M.isPlant(item) && !item.angle) {
         const e = M.edgesOf(this.items, this.field, item.id);
@@ -464,10 +585,10 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     /* ---------- отрисовка ---------- */
     get region(): Region {
       const self = this as any;
-      const pick = (f: (i: M.Item) => boolean) => self.items.filter(f).map((i: M.Item) => ({ x: i.x, y: i.y, w: i.w, h: i.h, angle: i.angle }));
+      const pick = (f: (i: M.Item) => boolean) => self.items.filter(f).map((i: M.Item) => (i.pts ? { pts: i.pts.map((q) => [...q] as Pt), w: i.w, closed: i.closed } : { x: i.x, y: i.y, w: i.w, h: i.h, angle: i.angle }));
       const paving = pick(M.isPaving), buildings = pick(M.isBuilding), holes = pick(M.isHole), field = { w: self.field.w, h: self.field.h };
       const key = JSON.stringify([paving, buildings, holes, field]);
-      if (cache?.key !== key) cache = { key, value: region(paving, buildings, holes, field) };
+      if (cache?.key !== key) cache = { key, value: region(paving, buildings as Rect[], holes as Rect[], field) };
       return cache!.value;
     },
     scene(this: any): Scene {
@@ -498,7 +619,8 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       cam.ox = w / 2 - (this.field.w / 2 + panX) * cam.scale;
       cam.oy = h / 2 - (this.field.h / 2 + panY) * cam.scale;
       drawScene(ctx, cam, w, h, this.scene(), gesture?.type === 'move' || gesture?.type === 'resize' || gesture?.type === 'rotate');
-      if (this.sel) drawSelection(ctx, cam, this.sel, (n) => formatNumber(n, 1));
+      if (this.sel) drawSelection(ctx, cam, this.sel, (n) => formatNumber(n, 1), this.node);
+      if (gesture?.type === 'draw') drawStroke(ctx, cam, gesture.stroke, STROKE_WIDTH);
     },
     paint3d(this: any) {
       if (!view3d) return;
@@ -528,7 +650,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
 
     /* ---------- расчёт и корзина ---------- */
     /** Наклонные участки режутся больше прямых: запас на подрезку 10 % вместо 5 % */
-    get reservePercent(): number { return (this as any).items.some((i: M.Item) => M.isPaving(i) && i.angle) ? 10 : 5; },
+    get reservePercent(): number { return (this as any).items.some((i: M.Item) => M.isPaving(i) && (i.angle || i.pts)) ? 10 : 5; },
     get est() {
       const self = this as any;
       const mix = self.colors.map((k: string, i: number) => ({ product: stock(self.model, k), ref: self.ref, color: colorByKey(k).name, share: self.shares[i] }));

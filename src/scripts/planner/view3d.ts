@@ -1,13 +1,69 @@
 // 3D-вид участка (Three.js): свет, небо, камера. Модели — в models3d.ts. Загружается только при переключении в 3D.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { isBuilding, isHole, isPlant } from './model';
 import { buildScene, type Kit } from './models3d';
 import { canvas, concreteSurface, grassSurface, random } from './textures';
 import type { Scene } from './view2d';
 
 export type Shot = 'overview' | 'street' | 'top' | 'closeup';
+
+/** Лента борта: сечение с фаской протягивается по контуру, через каждый метр — щель между камнями */
+function curbGeometry(chains: Scene['region']['chains'], T: number, H: number, X: (x: number) => number, Z: (y: number) => number) {
+  const c = Math.min(0.02, T / 4);
+  // сечение: (смещение наружу от плитки, высота)
+  const profile = [[0, 0], [0, H - c], [c, H], [T - c, H], [T, H - c], [T, 0]];
+  const pos: number[] = [], uv: number[] = [];
+  type P = { x: number; y: number; mx: number; my: number; s: number };
+  for (const chain of chains) {
+    const n = chain.length;
+    const closed = Math.hypot(chain[n - 1].x2 - chain[0].x1, chain[n - 1].y2 - chain[0].y1) < 0.002;
+    // в каждой вершине — вектор смещения «на ус», чтобы соседние отрезки сходились без щелей
+    const mitre = (a: typeof chain[number] | undefined, b: typeof chain[number] | undefined) => {
+      if (!a) return [b!.nx, b!.ny];
+      if (!b) return [a.nx, a.ny];
+      const k = 1 / Math.max(0.35, 1 + a.nx * b.nx + a.ny * b.ny);
+      return [(a.nx + b.nx) * k, (a.ny + b.ny) * k];
+    };
+    const points: P[] = [];
+    let walked = 0;
+    for (let i = 0; i <= n; i++) {
+      const [mx, my] = mitre(i ? chain[i - 1] : closed ? chain[n - 1] : undefined, i < n ? chain[i] : closed ? chain[0] : undefined);
+      const e = chain[Math.min(i, n - 1)];
+      points.push({ x: i < n ? e.x1 : e.x2, y: i < n ? e.y1 : e.y2, mx, my, s: walked });
+      if (i < n) walked += Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+    }
+    let k = 0;
+    const at = (s: number): P => {
+      while (k < points.length - 2 && points[k + 1].s < s) k++;
+      const a = points[k], b = points[k + 1], u = Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s || 1)));
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, mx: a.mx + (b.mx - a.mx) * u, my: a.my + (b.my - a.my) * u, s };
+    };
+    const vertex = (p: P, j: number) => {
+      const [out, h] = profile[j];
+      pos.push(X(p.x + p.mx * out), h, Z(p.y + p.my * out));
+      uv.push(p.s, j / 5);
+    };
+    for (let from = 0; from < walked - 0.02; from += 1) {
+      const start = from + (from ? 0.005 : 0), end = Math.min(walked, from + 1) - (from + 1 < walked ? 0.005 : 0);
+      if (end - start < 0.02) continue;
+      const rows = [at(start), ...points.filter((p) => p.s > start + 0.001 && p.s < end - 0.001), at(end)];
+      for (let i = 0; i < rows.length - 1; i++)
+        for (let j = 0; j < profile.length - 1; j++) {
+          vertex(rows[i], j); vertex(rows[i + 1], j); vertex(rows[i + 1], j + 1);
+          vertex(rows[i], j); vertex(rows[i + 1], j + 1); vertex(rows[i], j + 1);
+        }
+      // торцы камня
+      for (const p of [rows[0], rows[rows.length - 1]])
+        for (let j = 1; j < profile.length - 1; j++) { vertex(p, 0); vertex(p, j); vertex(p, j + 1); }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 /** Свободное место на плитке для ракурса «Плитка»: ни над ним, ни там, где встанет камера, нет машины, стен и крон */
 function openPaving(s: Scene) {
@@ -230,39 +286,14 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
       content.add(m);
     }
 
-    // бордюры: камни по метру со скруглённой фаской вдоль контура, на углах — «на ус»
-    if (curb) {
-      const T = curb.width, H = curb.height;
+    // бордюры: камни по метру с фаской, лентой вдоль контура — одинаково для прямых и кривых
+    if (curb && region.chains.length) {
       const source = concreteSurface(curb.color);
       const map = texture(source.image);
       map.repeat.set(1, 1);
-      const material = new THREE.MeshStandardMaterial({ map, roughness: 0.82 });
-      for (const chain of region.chains) {
-        const closed = Math.hypot(chain[chain.length - 1].x2 - chain[0].x1, chain[chain.length - 1].y2 - chain[0].y1) < 0.002;
-        /** на сколько удлинить камень у стыка отрезков: внешний угол — удлинить, внутренний — укоротить */
-        const mitre = (p: typeof chain[number] | undefined, q: typeof chain[number] | undefined) => {
-          if (!p || !q) return 0;
-          const ax = p.x2 - p.x1, ay = p.y2 - p.y1, bx = q.x2 - q.x1, by = q.y2 - q.y1;
-          const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
-          const outer = bx * p.nx + by * p.ny < 0 ? 1 : -1;
-          return outer * Math.min(1.5, Math.tan(turn / 2)) * T;
-        };
-        chain.forEach((e, i) => {
-          const dx = e.x2 - e.x1, dy = e.y2 - e.y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
-          const before = mitre(i ? chain[i - 1] : closed ? chain[chain.length - 1] : undefined, e);
-          const after = mitre(e, i < chain.length - 1 ? chain[i + 1] : closed ? chain[0] : undefined);
-          for (let from = 0; from < len - 0.001; from += 1) {
-            const start = from === 0 ? -before : from, end = from + 1 >= len ? len + after : from + 1;
-            const size = end - start - 0.008, mid = (start + end) / 2;
-            if (size <= 0.04) continue;
-            const stone = new THREE.Mesh(new RoundedBoxGeometry(size, H, T, 2, Math.min(0.018, size / 3)), material);
-            stone.position.set(X(e.x1 + ux * mid + (e.nx * T) / 2), H / 2, Z(e.y1 + uy * mid + (e.ny * T) / 2));
-            stone.rotation.y = -Math.atan2(dy, dx);
-            stone.castShadow = stone.receiveShadow = true;
-            content.add(stone);
-          }
-        });
-      }
+      const m = new THREE.Mesh(curbGeometry(region.chains, curb.width, curb.height, X, Z), new THREE.MeshStandardMaterial({ map, roughness: 0.82, side: THREE.DoubleSide }));
+      m.castShadow = m.receiveShadow = true;
+      content.add(m);
     }
 
     content.add(buildScene({ night, lite, texture }, s));

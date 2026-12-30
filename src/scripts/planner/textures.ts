@@ -36,6 +36,26 @@ const basket: Stones = (x0, y0, x1, y1, stone) => {
       else stone(i * 0.2, j * 0.2 + n * 0.1, 0.2, 0.1);
     }
 };
+/** Перевязка со сдвигом на треть камня */
+const third: Stones = (x0, y0, x1, y1, stone) => {
+  for (let j = from(y0, 0.1); j * 0.1 < y1; j++) for (let i = from(x0, 0.2) - 1; i * 0.2 < x1; i++) stone(i * 0.2 + (mod(j, 3) * 0.2) / 3, j * 0.1, 0.2, 0.1);
+};
+/** Двойная перевязка: камни сдвигаются не в каждом ряду, а парами рядов */
+const double: Stones = (x0, y0, x1, y1, stone) => {
+  for (let j = from(y0, 0.1); j * 0.1 < y1; j++) for (let i = from(x0, 0.2); i * 0.2 < x1; i++) stone(i * 0.2 + (Math.floor(j / 2) & 1 ? 0.1 : 0), j * 0.1, 0.2, 0.1);
+};
+/** Вертушка: четыре камня вокруг половинки */
+const pinwheel: Stones = (x0, y0, x1, y1, stone) => {
+  for (let j = from(y0, 0.3); j * 0.3 < y1; j++) for (let i = from(x0, 0.3); i * 0.3 < x1; i++)
+    for (const [x, y, w, h] of [[0, 0, 0.2, 0.1], [0.2, 0, 0.1, 0.2], [0.1, 0.2, 0.2, 0.1], [0, 0.1, 0.1, 0.2], [0.1, 0.1, 0.1, 0.1]]) stone(i * 0.3 + x, j * 0.3 + y, w, h);
+};
+/** Три ряда перевязки и ряд камней «стоя» */
+const soldier: Stones = (x0, y0, x1, y1, stone) => {
+  for (let b = from(y0, 0.5); b * 0.5 < y1; b++) {
+    for (let r = 0; r < 3; r++) for (let i = from(x0, 0.2); i * 0.2 < x1; i++) stone(i * 0.2 + (r & 1 ? 0.1 : 0), b * 0.5 + r * 0.1, 0.2, 0.1);
+    for (let i = from(x0, 0.1); i * 0.1 < x1; i++) stone(i * 0.1, b * 0.5 + 0.3, 0.1, 0.2);
+  }
+};
 const D = 0.1 * Math.SQRT2; // период ёлочки, повёрнутой на 45°
 const BRICK: Pattern[] = [
   { id: 'running', label: 'Перевязка', hint: 'Классика для дорожек, минимум подрезки', tile: [3.2, 3.2], stones: running },
@@ -43,6 +63,11 @@ const BRICK: Pattern[] = [
   { id: 'herringbone45', label: 'Ёлочка 45°', hint: 'Диагональный рисунок, визуально расширяет', tile: [D * 24, D * 24], angle: 45, stones: herringbone },
   { id: 'basket', label: 'Паркет', hint: 'Квадраты из двух камней крест-накрест', tile: [3.2, 3.2], stones: basket },
   { id: 'stack', label: 'Рядовая', hint: 'Ровная сетка, современный вид', tile: [3.2, 3.2], stones: stack },
+  { id: 'third', label: 'Треть камня', hint: 'Сдвиг на треть: мягкие «ступеньки»', tile: [3, 3], stones: third },
+  { id: 'running45', label: 'Диагональ 45°', hint: 'Перевязка под углом к дому', tile: [D * 24, D * 24], angle: 45, stones: running },
+  { id: 'double', label: 'Двойные ряды', hint: 'Сдвиг через два ряда, крупный рисунок', tile: [3.2, 3.2], stones: double },
+  { id: 'pinwheel', label: 'Вертушка', hint: 'Четыре камня вокруг половинки', tile: [3, 3], stones: pinwheel },
+  { id: 'soldier', label: 'С поясками', hint: 'Три ряда и пояс из камней «стоя»', tile: [3, 3], stones: soldier },
 ];
 
 /* ---------- «Старый город»: камни 183 / 123 / 93 × 123 мм. Набор рядов условный — уточнить по заводскому. ---------- */
@@ -84,12 +109,64 @@ const stripes: Stones = (x0, y0, x1, y1, stone) => {
     }
   }
 };
+/** Без сдвига: швы складываются в ровные прямоугольники */
+const stacked: Stones = (x0, y0, x1, y1, stone) => {
+  for (let j = from(y0, H); j * H < y1; j++)
+    for (let p = from(x0, ROW); p * ROW < x1; p++) {
+      let x = p * ROW;
+      for (const w of SEQ) { stone(x, j * H, w, H); x += w; }
+    }
+};
+/** Полоса 369×123 из трёх камней, лежачая или стоячая; порядок камней зависит от места */
+function bar(stone: Parameters<Stones>[4], x: number, y: number, upright: boolean, variant: number) {
+  let at = 0;
+  for (const w of BLOCK_ROWS[mod(variant, 3)]) {
+    if (upright) stone(x, y + at, H, w);
+    else stone(x + at, y, w, H);
+    at += w;
+  }
+}
+/** Ёлочка из полос 3:1 */
+const herring: Stones = (x0, y0, x1, y1, stone) => {
+  for (let s = Math.floor((x0 - y1) / (6 * H)) - 2; s <= Math.ceil((x1 - y0) / (6 * H)) + 2; s++)
+    for (let k = Math.floor((x0 + y0) / (2 * H)) - 6; k <= Math.ceil((x1 + y1) / (2 * H)) + 6; k++) {
+      // порядок камней повторяется с тем же периодом, что и вся ёлочка
+      bar(stone, (k + 3 * s) * H, (k - 3 * s) * H, false, mod(k, 6));
+      bar(stone, (k + 3 * s) * H, (k + 1 - 3 * s) * H, true, mod(k, 6) + 1);
+    }
+};
+/** Вертушка: четыре полосы вокруг квадрата из четырёх маленьких камней */
+const windmill: Stones = (x0, y0, x1, y1, stone) => {
+  const side = 4 * H;
+  for (let j = from(y0, side); j * side < y1; j++) for (let i = from(x0, side); i * side < x1; i++) {
+    const x = i * side, y = j * side;
+    bar(stone, x, y, false, 0);
+    bar(stone, x + 3 * H, y, true, 1);
+    bar(stone, x + H, y + 3 * H, false, 2);
+    bar(stone, x, y + H, true, 0);
+    for (const [u, v] of [[1, 1], [2, 1], [1, 2], [2, 2]]) stone(x + u * H, y + v * H, H, H);
+  }
+};
+/** Шахматка: квадраты из девяти маленьких чередуются с квадратами из стоячих полос */
+const checker: Stones = (x0, y0, x1, y1, stone) => {
+  const side = 3 * H;
+  for (let j = from(y0, side); j * side < y1; j++) for (let i = from(x0, side); i * side < x1; i++)
+    for (let r = 0; r < 3; r++) {
+      if ((i + j) & 1) bar(stone, i * side + r * H, j * side, true, r);
+      else for (let c = 0; c < 3; c++) stone(i * side + c * H, j * side + r * H, H, H);
+    }
+};
 const OLD_TOWN: Pattern[] = [
   { id: 'rows', label: 'Рядовая', hint: 'Рисунок старинной брусчатки', tile: [ROW * 4, ROW * 4], stones: courses },
   { id: 'across', label: 'Поперечная', hint: 'Ряды поперёк — дорожка кажется шире', tile: [ROW * 4, ROW * 4], angle: 90, stones: courses },
   { id: 'diagonal', label: 'Диагональ 45°', hint: 'Динамичный рисунок для площадок', tile: [ROW * Math.SQRT2 * 3, ROW * Math.SQRT2 * 3], angle: 45, stones: courses },
   { id: 'parquet', label: 'Паркет', hint: 'Квадраты, повёрнутые через один', tile: [24 * H, 24 * H], stones: blocks },
   { id: 'stripes', label: 'Полосы', hint: 'Чередование рядов разного формата', tile: [24 * H, 24 * H], stones: stripes },
+  { id: 'stacked', label: 'Ровные ряды', hint: 'Без сдвига, строгий рисунок', tile: [ROW * 4, ROW * 4], stones: stacked },
+  { id: 'herring', label: 'Ёлочка', hint: 'Полосы из трёх камней «в ёлку»', tile: [24 * H, 24 * H], stones: herring },
+  { id: 'herring45', label: 'Ёлочка 45°', hint: 'Та же ёлочка по диагонали', tile: [H * Math.SQRT2 * 18, H * Math.SQRT2 * 18], angle: 45, stones: herring },
+  { id: 'windmill', label: 'Вертушка', hint: 'Полосы вокруг четырёх квадратов', tile: [24 * H, 24 * H], stones: windmill },
+  { id: 'checker', label: 'Шахматка', hint: 'Мелкие квадраты и стоячие полосы', tile: [24 * H, 24 * H], stones: checker },
 ];
 
 export const patternsFor = (category: string) => (category === 'kirpichik' ? BRICK : OLD_TOWN);
@@ -254,6 +331,7 @@ function relief(pattern: Pattern, ppm: number) {
   return el;
 }
 
+/** Ключ — id схемы, поэтому id не должны повторяться ни внутри формы, ни между формами */
 const cache = new Map<string, Surface>();
 function cached(key: string, make: () => Surface) {
   let s = cache.get(key);

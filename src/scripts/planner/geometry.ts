@@ -1,10 +1,14 @@
 // Геометрия участка (метры). Площадки и дорожки — многоугольники под любым углом, они могут пересекаться:
 // пересечения считаются один раз. Сложение и вычитание фигур — Clipper (целые миллиметры, поэтому без сбоев на общих краях).
 import ClipperLib from 'clipper-lib';
+import { spline, type Pt } from './curve';
 
 export type Point = { x: number; y: number };
 /** Прямоугольник x,y,w×h, повёрнутый на angle градусов вокруг своего центра */
 export type Rect = { x: number; y: number; w: number; h: number; angle?: number };
+/** Изогнутая дорожка: плавная линия через pts шириной w */
+export type Strip = { pts: Pt[]; w: number; closed?: boolean };
+export type Shape = Rect | Strip;
 /** Отрезок бордюра; nx, ny — наружная нормаль (в какую сторону от плитки лежит борт) */
 export type Edge = { x1: number; y1: number; x2: number; y2: number; nx: number; ny: number };
 export type Poly = { outer: Point[]; holes: Point[][] };
@@ -59,12 +63,23 @@ function polygons(node: any, out: Poly[] = []) {
 
 const ringArea = (ring: Point[]) => Math.abs(ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
 
+/** Лента шириной w вдоль кривой. Где она пересекает сама себя (восьмёрка), площадь считается один раз. */
+function strip({ pts, w, closed }: Strip): IntPath[] {
+  const line = spline(pts, closed).map(([x, y]) => ({ x, y }));
+  const offset = new ClipperLib.ClipperOffset(2, 0.008 * SCALE);
+  offset.AddPath(toInt(line), ClipperLib.JoinType.jtRound, closed ? ClipperLib.EndType.etClosedLine : ClipperLib.EndType.etOpenButt);
+  const out: IntPath[] = new ClipperLib.Paths();
+  offset.Execute(out, (w / 2) * SCALE);
+  // объединение с самим собой расставляет направления обхода у контуров и вырезов
+  return ClipperLib.Clipper.PolyTreeToPaths(boolean(ClipperLib.ClipType.ctUnion, out, []));
+}
+
 /**
  * Мощёная часть = объединение paving (в границах участка) минус постройки и вырезы (клумбы).
  * Вдоль стен построек борт не ставится, вокруг вырезов — ставится.
  */
-export function region(paving: Rect[], buildings: Rect[], holes: Rect[] = [], field?: { w: number; h: number }): Region {
-  let subject = paving.map((r) => toInt(corners(r)));
+export function region(paving: Shape[], buildings: Rect[], holes: Rect[] = [], field?: { w: number; h: number }): Region {
+  let subject = paving.flatMap((r) => ('pts' in r ? strip(r) : [toInt(corners(r))]));
   if (field && subject.length) {
     const tree = boolean(ClipperLib.ClipType.ctIntersection, subject, [toInt(corners({ x: 0, y: 0, ...field }))]);
     subject = ClipperLib.Clipper.PolyTreeToPaths(tree);
@@ -72,10 +87,12 @@ export function region(paving: Rect[], buildings: Rect[], holes: Rect[] = [], fi
   const cut = [...buildings, ...holes].map((r) => toInt(corners(r)));
   const polys = subject.length ? polygons(boolean(ClipperLib.ClipType.ctDifference, subject, cut)) : [];
   const rings = polys.flatMap((p) => [p.outer, ...p.holes]);
+  // у изогнутых дорожек контуры длинные: сначала отсеиваем по высоте кольца
+  const spans = rings.map((ring) => ring.reduce(([lo, hi], p) => [Math.min(lo, p.y), Math.max(hi, p.y)], [Infinity, -Infinity]));
   const has = (x: number, y: number) => {
     let inside = false;
-    for (const ring of rings)
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    for (const [n, ring] of rings.entries())
+      if (y >= spans[n][0] && y <= spans[n][1]) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
         const a = ring[i], b = ring[j];
         if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
       }

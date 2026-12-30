@@ -2,6 +2,7 @@
 import type { Region } from './geometry';
 import { KIND_NAMES, fenceRuns, frontSide, isBuilding, isPlant, isRotatable, layer, type Item, type Project, type Side } from './model';
 import { corners } from './geometry';
+import { segment, segmentCount, spline, type Pt } from './curve';
 import { flowerBed, plantSprite } from './sprites';
 import { concreteSurface, fillSurface, grassSurface, roofSurface, strokeSurface, woodSurface, type Surface } from './textures';
 
@@ -11,6 +12,15 @@ export type Curb = { color: string; width: number; height: number };
 /** pavingAt(ppm) — фактура покрытия под нужную чёткость; relief — только для 3D */
 export type Scene = { field: Project['field']; items: Item[]; region: Region; pavingAt: (ppm: number) => Surface; relief: Surface; curb: Curb | null; fence: boolean };
 type Ctx = CanvasRenderingContext2D;
+
+/** Забор и двери зависят только от плитки: при перерисовке без перестановок не пересчитываем */
+const memo = new WeakMap<Region, Map<string, unknown>>();
+function once<T>(region: Region, key: string, make: () => T): T {
+  let map = memo.get(region);
+  if (!map) memo.set(region, (map = new Map()));
+  if (!map.has(key)) map.set(key, make());
+  return map.get(key) as T;
+}
 
 const poly = (ctx: Ctx, pts: number[][]) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
 /** Тень с мягкими краями (shadowBlur не зависит от масштаба canvas, поэтому считаем от метра) */
@@ -68,11 +78,15 @@ export function drawScene(ctx: Ctx, cam: Camera, width: number, height: number, 
     ctx.lineWidth = t * 0.8; ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.stroke();
     ctx.strokeStyle = 'rgba(0,0,0,.42)'; ctx.lineWidth = 1.2; ctx.lineCap = 'butt'; // стыки через каждый метр
     ctx.beginPath();
-    for (const e of region.edges) {
-      const len = Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
-      for (let m = 1; m < len - 0.05; m++) {
-        const x = X(e.x1 + ((e.x2 - e.x1) * m) / len), y = Y(e.y1 + ((e.y2 - e.y1) * m) / len);
-        ctx.moveTo(x, y); ctx.lineTo(x + e.nx * t, y + e.ny * t);
+    for (const chain of region.chains) {
+      let walked = 0; // на кривой отрезки короткие, поэтому метры считаем по всему участку борта
+      for (const e of chain) {
+        const len = Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+        for (let m = Math.floor(walked) + 1; m < walked + len; m++) {
+          const k = (m - walked) / len, x = X(e.x1 + (e.x2 - e.x1) * k), y = Y(e.y1 + (e.y2 - e.y1) * k);
+          ctx.moveTo(x, y); ctx.lineTo(x + e.nx * t, y + e.ny * t);
+        }
+        walked += len;
       }
     }
     ctx.stroke();
@@ -90,15 +104,17 @@ export function drawScene(ctx: Ctx, cam: Camera, width: number, height: number, 
     // чёткость фактуры по реальному размеру метра на экране
     const need = scale * ctx.getTransform().a;
     paved(); fillSurface(ctx, s.pavingAt(need <= 90 ? 90 : need <= 170 ? 160 : 256), ox, oy, scale);
-    // затенение у краёв — покрытие выглядит объёмным
+    // затенение у краёв — покрытие выглядит объёмным: полупрозрачные обводки контура внутри плитки
     ctx.save(); paved(); ctx.clip();
-    const d = 0.28 * scale;
-    for (const e of region.edges) {
-      const x1 = X(e.x1), y1 = Y(e.y1), x2 = X(e.x2), y2 = Y(e.y2), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      const g = ctx.createLinearGradient(mx, my, mx - e.nx * d, my - e.ny * d);
-      g.addColorStop(0, 'rgba(20,16,8,.34)'); g.addColorStop(1, 'rgba(20,16,8,0)');
-      ctx.fillStyle = g;
-      poly(ctx, [[x1, y1], [x2, y2], [x2 - e.nx * d, y2 - e.ny * d], [x1 - e.nx * d, y1 - e.ny * d]]); ctx.fill();
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,16,8,.11)';
+    for (const width of [0.5, 0.3, 0.14]) {
+      ctx.lineWidth = width * scale;
+      ctx.beginPath();
+      for (const chain of region.chains) {
+        ctx.moveTo(X(chain[0].x1), Y(chain[0].y1));
+        for (const e of chain) ctx.lineTo(X(e.x2), Y(e.y2));
+      }
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -145,7 +161,7 @@ export function drawScene(ctx: Ctx, cam: Camera, width: number, height: number, 
 function fence(ctx: Ctx, cam: Camera, s: Scene) {
   const { scale, ox, oy } = cam, { field } = s;
   const t = Math.max(3, 0.09 * scale), post = Math.max(4, 0.16 * scale);
-  for (const { side, runs } of fenceRuns(s.region.has, field)) {
+  for (const { side, runs } of once(s.region, `fence:${field.w}:${field.h}`, () => fenceRuns(s.region.has, field))) {
     const point = (a: number): [number, number] => side === 'top' ? [ox + a * scale, oy] : side === 'bottom' ? [ox + a * scale, oy + field.h * scale]
       : side === 'left' ? [ox, oy + a * scale] : [ox + field.w * scale, oy + a * scale];
     for (const [a, b] of runs) {
@@ -176,7 +192,7 @@ const AXIS: Record<Side, [number, number]> = { bottom: [0, 1], top: [0, -1], rig
 function building(ctx: Ctx, cam: Camera, item: Item, region: Region, x: number, y: number, w: number, h: number) {
   const { scale, ox, oy } = cam;
   const house = item.kind === 'house';
-  const front = frontSide(item, region.has);
+  const front = once(region, `front:${item.x}:${item.y}:${item.w}:${item.h}`, () => frontSide(item, region.has));
   const horizontal = front.side === 'top' || front.side === 'bottom';
   const [nx, ny] = AXIS[front.side];
   const wall = horizontal ? w : h;
@@ -297,17 +313,70 @@ function spot(cam: Camera, item: Item, u: number, v: number, outX = 0, outY = 0)
   return { x: cam.ox + (item.x + item.w / 2) * cam.scale + dx * cos - dy * sin, y: cam.oy + (item.y + item.h / 2) * cam.scale + dx * sin + dy * cos };
 }
 
+const screen = (cam: Camera, [x, y]: Pt) => ({ x: cam.ox + x * cam.scale, y: cam.oy + y * cam.scale });
+
 export function handlesOf(cam: Camera, item: Item): Handle[] {
   if (item.kind === 'car') return [];
+  if (item.pts) {
+    const pts = item.pts, closed = Boolean(item.closed);
+    // точки на кривой (p) и «добавить точку» посередине между ними (m); точки важнее, поэтому первыми
+    const nodes = pts.map((p, i) => ({ id: `p${i}`, ...screen(cam, p) }));
+    const mids = Array.from({ length: segmentCount(pts, closed) }, (_, i) => {
+      const part = pts.length < 3 ? [pts[i], [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2] as Pt] : segment(pts, closed, i);
+      return { id: `m${i}`, ...screen(cam, part[pts.length < 3 ? 1 : Math.floor(part.length / 2)]) };
+    }).filter((m) => nodes.every((n) => Math.hypot(n.x - m.x, n.y - m.y) > 22));
+    return [...nodes, ...mids];
+  }
   const corner: [string, number, number][] = [['nw', -0.5, -0.5], ['ne', 0.5, -0.5], ['se', 0.5, 0.5], ['sw', -0.5, 0.5]];
   const side: [string, number, number][] = isPlant(item) ? [] : [['n', 0, -0.5], ['e', 0.5, 0], ['s', 0, 0.5], ['w', -0.5, 0]];
   const list = [...corner, ...side].map(([id, u, v]) => ({ id, ...spot(cam, item, u, v) }));
   const k = rotateSide(cam, item);
   if (isRotatable(item)) list.unshift({ id: 'rot', ...spot(cam, item, 0, k * 0.5, 0, k * ROTATE_GAP) });
+  // середина прямой дорожки: потянуть — и она изогнётся
+  if (item.kind === 'path') list.push({ id: 'bend', ...spot(cam, item, 0, 0) });
   return list;
 }
 
-export function drawSelection(ctx: Ctx, cam: Camera, item: Item, fmt: (n: number) => string) {
+function node(ctx: Ctx, x: number, y: number, r: number, fill: string, stroke: string) {
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+function trace(ctx: Ctx, cam: Camera, line: Pt[], closed: boolean) {
+  ctx.beginPath();
+  line.forEach((p, i) => { const q = screen(cam, p); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
+  if (closed) ctx.closePath();
+}
+
+/** След пальца или мыши, пока дорожку рисуют от руки */
+export function drawStroke(ctx: Ctx, cam: Camera, stroke: Pt[], width: number) {
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  trace(ctx, cam, stroke, false);
+  ctx.lineWidth = width * cam.scale; ctx.strokeStyle = 'rgba(242,154,46,.45)'; ctx.stroke();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.restore();
+}
+
+export function drawSelection(ctx: Ctx, cam: Camera, item: Item, fmt: (n: number) => string, active = -1) {
+  if (item.pts) {
+    const closed = Boolean(item.closed);
+    trace(ctx, cam, spline(item.pts, closed), closed);
+    ctx.lineWidth = 3.5; ctx.strokeStyle = '#1e2226'; ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#f29a2e'; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
+    for (const h of handlesOf(cam, item)) {
+      const i = Number(h.id.slice(1));
+      if (h.id[0] === 'p') node(ctx, h.x, h.y, i === active ? 9 : 7, i === active ? '#f29a2e' : '#fff', i === active ? '#fff' : '#f29a2e');
+      else {
+        node(ctx, h.x, h.y, 5, 'rgba(30,34,38,.75)', 'rgba(255,255,255,.85)');
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(h.x - 2.5, h.y); ctx.lineTo(h.x + 2.5, h.y); ctx.moveTo(h.x, h.y - 2.5); ctx.lineTo(h.x, h.y + 2.5); ctx.stroke();
+      }
+    }
+    const top = item.pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+    const at = screen(cam, top);
+    pill(ctx, `${fmt(item.h)} м · ширина ${fmt(item.w)} м`, at.x, Math.max(14, at.y - 26), false);
+    return;
+  }
   const outline = corners(item).map((p) => [cam.ox + p.x * cam.scale, cam.oy + p.y * cam.scale]);
   poly(ctx, outline); ctx.lineWidth = 3; ctx.strokeStyle = '#1e2226'; ctx.stroke();
   ctx.lineWidth = 2; ctx.strokeStyle = '#f29a2e'; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
@@ -317,6 +386,11 @@ export function drawSelection(ctx: Ctx, cam: Camera, item: Item, fmt: (n: number
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.strokeStyle = '#f29a2e'; ctx.stroke();
   }
   for (const p of handlesOf(cam, item)) {
+    if (p.id === 'bend') { // ромб с дугой
+      node(ctx, p.x, p.y, 10, '#1e2226', '#fff');
+      ctx.strokeStyle = '#f29a2e'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(p.x, p.y + 3, 6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      continue;
+    }
     const turn = p.id === 'rot';
     ctx.fillStyle = turn ? '#f29a2e' : '#fff'; ctx.strokeStyle = turn ? '#fff' : '#f29a2e'; ctx.lineWidth = turn ? 2 : 3;
     ctx.beginPath(); ctx.arc(p.x, p.y, turn ? 11 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
