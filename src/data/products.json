@@ -14,6 +14,12 @@
   "extraDealGroups": {
     "g11399570": "staryj-gorod"
   },
+  "secondsInfo": {
+    "_note": "Тексты вкладки «Некондиция». Формулировку об условиях проверить у юриста.",
+    "tab": "Некондиция",
+    "badge": "Некондиция",
+    "text": "Изделия с дефектами по сниженной цене. Гарантия на них не предоставляется, рассрочка «Халва» и акции не действуют. Перед покупкой посмотрите партию на складе или уточните состояние и наличие у менеджера."
+  },
   "categories": [
     {
       "id": "staryj-gorod",
@@ -885,6 +891,108 @@
         "match": "Борт дорожный|(Чёрный/Графит)",
         "url": "https://grait-bet.by/p245435758-bort-dorozhnyj-1000300150mm.html"
       }
+    }
+  ],
+  "seconds": [
+    {
+      "id": 15,
+      "slug": "nekondiciya-staryj-gorod-seryj",
+      "category": "staryj-gorod",
+      "model": "Старый город",
+      "name": "Тротуарная плитка «Старый город» 60 мм, серый — некондиция",
+      "color": "Серый",
+      "second": true,
+      "colorSlug": "seryj",
+      "colorHex": "#9A9C98",
+      "thickness": 60,
+      "unit": "м²",
+      "price": 18,
+      "oldPrice": null,
+      "inStock": true,
+      "sqmPerRow": 0.785,
+      "rowsPerPallet": 13,
+      "weightPerSqm": 135,
+      "specs": [],
+      "images": [
+        "/images/products/staryj-gorod-seryj-1.jpg",
+        "/images/products/staryj-gorod-seryj-2.jpg",
+        "/images/products/staryj-gorod-seryj-3.jpg",
+        "/images/products/staryj-gorod-seryj-4.jpg"
+      ],
+      "description": []
+    },
+    {
+      "id": 16,
+      "slug": "nekondiciya-kirpichik-60-seryj",
+      "category": "kirpichik",
+      "model": "Кирпичик 60 мм",
+      "name": "Тротуарная плитка «Кирпичик» 60 мм, серый — некондиция",
+      "color": "Серый",
+      "second": true,
+      "colorSlug": "seryj",
+      "colorHex": "#9A9C98",
+      "thickness": 60,
+      "unit": "м²",
+      "price": 17,
+      "oldPrice": null,
+      "inStock": true,
+      "sqmPerRow": 0.958,
+      "rowsPerPallet": 11,
+      "weightPerSqm": 135,
+      "specs": [],
+      "images": [
+        "/images/products/kirpichik-60-seryj-1.jpg",
+        "/images/products/kirpichik-60-seryj-2.jpg",
+        "/images/products/kirpichik-60-seryj-3.jpg"
+      ],
+      "description": []
+    },
+    {
+      "id": 17,
+      "slug": "nekondiciya-bort-trotuarnyj-seryj",
+      "category": "bort-trotuarnyj",
+      "model": "Тротуарный борт",
+      "name": "Борт тротуарный 1000×200×80 мм, серый — некондиция",
+      "color": "Серый",
+      "second": true,
+      "colorSlug": "seryj",
+      "colorHex": "#9A9C98",
+      "unit": "пог. м",
+      "price": 3.5,
+      "oldPrice": null,
+      "inStock": true,
+      "pcsPerPallet": 40,
+      "weightPerM": 36,
+      "specs": [],
+      "images": [
+        "/images/products/bort-trotuarnyj-seryj-1.jpg",
+        "/images/products/bort-trotuarnyj-seryj-2.jpg",
+        "/images/products/bort-trotuarnyj-seryj-3.jpg",
+        "/images/products/bort-trotuarnyj-seryj-4.jpg"
+      ],
+      "description": []
+    },
+    {
+      "id": 18,
+      "slug": "nekondiciya-bort-dorozhnyj-seryj",
+      "category": "bort-dorozhnyj",
+      "model": "Дорожный борт",
+      "name": "Борт дорожный 1000×300×150 мм, серый — некондиция",
+      "color": "Серый",
+      "second": true,
+      "colorSlug": "seryj",
+      "colorHex": "#9A9C98",
+      "unit": "пог. м",
+      "price": 12,
+      "oldPrice": null,
+      "inStock": true,
+      "pcsPerPallet": 10,
+      "weightPerM": 98,
+      "specs": [],
+      "images": [
+        "/images/products/bort-dorozhnyj-seryj-1.jpg"
+      ],
+      "description": []
     }
   ]
 }

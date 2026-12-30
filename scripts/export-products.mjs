@@ -9,7 +9,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
-import { paths, COLUMNS, SHEET, STATUS } from './lib/catalog.mjs';
+import { paths, COLUMNS, SHEET, STATUS, GRADE } from './lib/catalog.mjs';
 
 const P = paths();
 const data = JSON.parse(await fs.readFile(P.json, 'utf8'));
@@ -21,8 +21,9 @@ ws.columns = COLUMNS.map(({ key, title, width }) => ({ key, header: title, width
 ws.getRow(1).font = { bold: true };
 ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECEAE6' } };
 
-for (const p of data.products) {
+for (const p of [...data.products, ...(data.seconds ?? [])]) {
   ws.addRow({
+    grade: p.second ? GRADE.second : null,
     status: STATUS.on, slug: p.slug, category: catName[p.category], model: p.model, name: p.name,
     thickness: p.thickness ?? null, color: p.color, colorHex: p.colorHex,
     price: p.price, oldPrice: p.oldPrice,
@@ -39,6 +40,7 @@ const list = (values) => ({ type: 'list', allowBlank: false, showErrorMessage: t
 for (let r = 2; r <= 500; r++) {
   ws.getCell(`${col('status')}${r}`).dataValidation = list(Object.values(STATUS));
   ws.getCell(`${col('category')}${r}`).dataValidation = list(data.categories.map((c) => c.name));
+  ws.getCell(`${col('grade')}${r}`).dataValidation = { ...list(Object.values(GRADE)), allowBlank: true };
   for (const key of ['description', 'specs']) ws.getCell(`${col(key)}${r}`).alignment = { wrapText: true, vertical: 'top' };
 }
 for (const key of ['price', 'oldPrice']) ws.getColumn(key).numFmt = '0.00';
@@ -55,9 +57,10 @@ help.getColumn(1).width = 100;
   '«Вес, кг»: для плитки — за 1 м², для борта — за 1 шт.',
   'Плитка: заполните «м² в ряду» и «Рядов на поддоне». Борт: «Штук на поддоне».',
   'Описание: каждый абзац с новой строки. Характеристики: по строке «Название: значение».',
+  'Некондиция: в колонке «Сорт» выберите «некондиция». Такие товары видны только на вкладке «Некондиция» в каталоге.',
   'Не переименовывайте лист «Товары» и заголовки колонок.',
 ].forEach((t, i) => { const row = help.addRow([t]); row.alignment = { wrapText: true }; if (i === 0) row.font = { bold: true }; });
 
 await fs.mkdir(path.dirname(P.xlsx), { recursive: true });
 await wb.xlsx.writeFile(P.xlsx);
-console.log(`Готово: catalog/tovary.xlsx, товаров: ${data.products.length}`);
+console.log(`Готово: catalog/tovary.xlsx, товаров: ${data.products.length}, некондиция: ${data.seconds?.length ?? 0}`);

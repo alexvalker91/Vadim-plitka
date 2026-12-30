@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import sharp from 'sharp';
-import { paths, COLUMNS, SHEET, STATUS, translit } from './lib/catalog.mjs';
+import { paths, COLUMNS, SHEET, STATUS, GRADE, translit } from './lib/catalog.mjs';
 
 const P = paths();
 const dryRun = process.argv.includes('--dry-run');
@@ -45,23 +45,25 @@ const text = (cell) => {
 };
 const header = new Map();
 ws.getRow(1).eachCell((c, i) => header.set(text(c).toLowerCase(), i));
-for (const c of COLUMNS) if (!header.has(c.title.toLowerCase())) errors.push(`Нет колонки «${c.title}»`);
+for (const c of COLUMNS) if (!c.optional && !header.has(c.title.toLowerCase())) errors.push(`Нет колонки «${c.title}»`);
 if (errors.length) fail();
 
 const rows = [];
 ws.eachRow((row, n) => {
   if (n === 1) return;
   const r = { n };
-  for (const c of COLUMNS) r[c.key] = text(row.getCell(header.get(c.title.toLowerCase())));
+  for (const c of COLUMNS) r[c.key] = header.has(c.title.toLowerCase()) ? text(row.getCell(header.get(c.title.toLowerCase()))) : '';
   if (COLUMNS.some((c) => c.key !== 'status' && r[c.key])) rows.push(r);
 });
 if (!rows.length) { errors.push('В таблице нет ни одного товара'); fail(); }
 
 /* ---------- проверка и сборка ---------- */
 const categories = new Map(data.categories.map((c) => [c.name.toLowerCase(), c]));
-const bySlug = new Map(data.products.map((p) => [p.slug, p]));
+const everything = [...data.products, ...(data.seconds ?? [])];
+const bySlug = new Map(everything.map((p) => [p.slug, p]));
+const isSecond = (r) => r.grade.toLowerCase() === GRADE.second;
 const catId = (r) => categories.get(r.category.toLowerCase())?.id;
-const same = (p, r) => p.category === catId(r) && p.model.toLowerCase() === r.model.toLowerCase()
+const same = (p, r) => Boolean(p.second) === isSecond(r) && p.category === catId(r) && p.model.toLowerCase() === r.model.toLowerCase()
   && String(p.thickness ?? '') === r.thickness.replace(',', '.') && p.color.toLowerCase() === r.color.toLowerCase();
 
 // Сначала строки с кодом, затем без кода: ищем тот же товар по категории, модели, толщине и цвету
@@ -71,11 +73,11 @@ for (const r of rows) if (r.slug) {
   claimed.add(r.slug);
 }
 for (const r of rows) if (!r.slug) {
-  const found = data.products.find((p) => !claimed.has(p.slug) && same(p, r));
+  const found = everything.find((p) => !claimed.has(p.slug) && same(p, r));
   if (found) { r.slug = found.slug; claimed.add(found.slug); }
 }
 
-let nextId = Math.max(0, ...data.products.map((p) => p.id));
+let nextId = Math.max(0, ...everything.map((p) => p.id));
 const result = [];
 const removed = [];
 const photoJobs = [];
@@ -87,6 +89,8 @@ for (const r of rows) {
   const old = bySlug.get(r.slug);
   if (status === STATUS.off) { if (old) removed.push(old); continue; }
 
+  if (r.grade && !Object.values(GRADE).includes(r.grade.toLowerCase())) errors.push(`${at}: сорт «${r.grade}» — допустимо «${GRADE.second}» или пусто`);
+  const second = isSecond(r);
   const cat = categories.get(r.category.toLowerCase());
   if (!cat) { errors.push(`${at}: неизвестная категория «${r.category}». Есть: ${data.categories.map((c) => c.name).join('; ')}`); continue; }
   const tile = cat.type === 'tile';
@@ -113,7 +117,7 @@ for (const r of rows) {
   if (r.color && !/^#[0-9a-f]{6}$/i.test(colorHex)) errors.push(`${at}: заполните «Цвет #RRGGBB», например #9A9C98`);
 
   // «Кирпичик 80 мм», 80, «Серый» → kirpichik-80-seryj
-  const slug = r.slug || [translit(r.model).replace(/-\d+-mm$/, ''), tile ? thickness : '', translit(r.color)].filter(Boolean).join('-');
+  const slug = r.slug || [second ? 'nekondiciya' : '', translit(r.model).replace(/-\d+-mm$/, ''), tile ? thickness : '', translit(r.color)].filter(Boolean).join('-');
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) errors.push(`${at}: код «${slug}» — только латиница, цифры и дефис`);
   if (!r.slug && (claimed.has(slug) || bySlug.has(slug))) errors.push(`${at}: получается код «${slug}», он уже занят — впишите свой в колонку «Код»`);
   if (!r.slug) claimed.add(slug);
@@ -129,6 +133,7 @@ for (const r of rows) {
   const p = old ? structuredClone(old) : { id: ++nextId, slug };
   const set = (key, value) => { if (value === null || value === '') delete p[key]; else p[key] = value; };
   p.category = cat.id; p.model = r.model; p.name = r.name; p.color = r.color;
+  set('second', second ? true : null);
   p.colorSlug = old && old.color === r.color ? old.colorSlug : translit(r.color);
   p.colorHex = colorHex;
   set('thickness', thickness);
@@ -142,6 +147,8 @@ for (const r of rows) {
   p.specs = specs.length || old ? specs : structuredClone(sibling?.specs ?? []);
   p.images = old?.images ?? [];
   p.description = r.description.split('\n').map((s) => s.trim()).filter(Boolean);
+  // некондиции без своих фото показываем фото обычного товара того же цвета (на сайте поверх — штамп)
+  if (second && !old) p.images = data.products.find((x) => x.category === cat.id && x.color.toLowerCase() === r.color.toLowerCase())?.images ?? sibling?.images ?? [];
 
   // Фото
   const names = r.photos.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
@@ -156,14 +163,14 @@ for (const r of rows) {
       }
       photoJobs.push({ product: p, files });
     }
-  } else if (!old) errors.push(`${at}: у нового товара нужно хотя бы одно фото в колонке «Фото»`);
+  } else if (!old && !p.images.length) errors.push(`${at}: у нового товара нужно хотя бы одно фото в колонке «Фото»`);
   result.push(p);
 }
 
 const listed = new Set([...result, ...removed].map((p) => p.slug));
 const gone = new Set((data.removedProducts ?? []).map((p) => p.slug));
-for (const p of data.products) if (!listed.has(p.slug) && !gone.has(p.slug)) errors.push(`В таблице пропал товар «${p.name}» (${p.slug}). Чтобы убрать его с сайта, верните строку и поставьте статус «${STATUS.off}»`);
-for (const c of data.categories) if (!result.some((p) => p.category === c.id)) errors.push(`В категории «${c.name}» не осталось товаров — это сломает каталог. Оставьте хотя бы один`);
+for (const p of everything) if (!listed.has(p.slug) && !gone.has(p.slug)) errors.push(`В таблице пропал товар «${p.name}» (${p.slug}). Чтобы убрать его с сайта, верните строку и поставьте статус «${STATUS.off}»`);
+for (const c of data.categories) if (!result.some((p) => !p.second && p.category === c.id)) errors.push(`В категории «${c.name}» не осталось товаров — это сломает каталог. Оставьте хотя бы один`);
 if (errors.length) fail();
 
 /* ---------- запись ---------- */
@@ -182,10 +189,14 @@ for (const { product, files: sources } of photoJobs) {
 }
 
 const removedList = new Map((data.removedProducts ?? []).map((p) => [p.slug, p]));
-for (const p of removed) removedList.set(p.slug, { slug: p.slug, category: p.category, ...(p.source?.url ? { sourceUrl: p.source.url } : {}) });
+// у некондиции нет своих страниц, перенаправлять нечего
+for (const p of removed.filter((x) => !x.second)) removedList.set(p.slug, { slug: p.slug, category: p.category, ...(p.source?.url ? { sourceUrl: p.source.url } : {}) });
 for (const p of result) removedList.delete(p.slug);
 
-const next = { ...data, products: result };
+const next = { ...data, products: result.filter((p) => !p.second) };
+const seconds = result.filter((p) => p.second);
+if (seconds.length) next.seconds = seconds;
+else delete next.seconds;
 if (removedList.size) next.removedProducts = [...removedList.values()];
 else delete next.removedProducts;
 
@@ -199,9 +210,9 @@ for (const [name, buf] of files) {
 const dirty = JSON.stringify(next) !== JSON.stringify(data) || photosChanged.length > 0;
 
 for (const w of warnings) console.log(process.env.GITHUB_ACTIONS ? `::warning::${w}` : ` ! ${w}`);
-for (const p of added) console.log(` + новый: ${p.name} → /product/${p.slug}/`);
+for (const p of added) console.log(` + новый: ${p.name} → ${p.second ? 'вкладка «Некондиция»' : `/product/${p.slug}/`}`);
 for (const p of changed) console.log(` ~ изменён: ${p.name}`);
-for (const p of removed) console.log(` − удалён: ${p.name} (со старого адреса будет 301 на категорию)`);
+for (const p of removed) console.log(` − удалён: ${p.name}${p.second ? '' : ' (со старого адреса будет 301 на категорию)'}`);
 if (!dirty) console.log('Изменений нет.');
 else if (dryRun) console.log('\n--dry-run: файлы не изменены.');
 else {
@@ -209,5 +220,5 @@ else {
   await fs.mkdir(P.images, { recursive: true });
   for (const [file, buf] of photosChanged) await fs.writeFile(file, buf);
   await fs.writeFile(P.json, JSON.stringify(next, null, 2) + '\n');
-  console.log(`\nГотово: товаров на сайте ${result.length}.`);
+  console.log(`\nГотово: товаров на сайте ${next.products.length}, некондиция: ${seconds.length}.`);
 }

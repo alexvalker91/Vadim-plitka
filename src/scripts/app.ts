@@ -5,7 +5,7 @@ type ClientProduct = {
   slug: string; category: string; model: string; name: string; color: string; colorHex: string;
   thickness: number | null; unit: string; price: number; oldPrice: number | null;
   sqmPerRow: number | null; rowsPerPallet: number | null; pcsPerPallet: number | null;
-  weight: number | null; type: 'tile' | 'curb'; image: string;
+  weight: number | null; type: 'tile' | 'curb'; image: string; second?: boolean;
 };
 type Area = { slug: string; name: string; distanceKm: number };
 type Truck = { maxTons: number; name: string };
@@ -384,9 +384,12 @@ document.addEventListener('alpine:init', () => {
       if (!methods.some((m) => m.id === this.cart.method)) this.cart.method = methods[0].id;
       if (this.cart.months < terms.halvaMin || this.cart.months > terms.halvaMax) this.cart.months = terms.halvaDefault;
       this.$watch('customer', () => this.fixPayment());
+      this.$watch('hasSecond', () => this.fixPayment());
       this.fixPayment();
     },
-    get payments() { return payments.filter((x) => x.customers.includes(this.customer)); },
+    /** На некондицию рассрочка «Халва» не действует */
+    get hasSecond(): boolean { return this.lines.some((l: Line) => l.p.second); },
+    get payments() { return payments.filter((x) => x.customers.includes(this.customer) && !(x.id === 'halva' && this.hasSecond)); },
     fixPayment() { if (!this.payments.some((x) => x.id === this.cart.payment)) this.cart.payment = this.payments[0].id; },
     get halva() { return this.cart.payment === 'halva'; },
     get monthsList() { const a: number[] = []; for (let m = terms.halvaMin; m <= terms.halvaMax; m++) a.push(m); return a; },
@@ -420,6 +423,7 @@ document.addEventListener('alpine:init', () => {
         this.halva ? `Платёж по «Халве»: ~${money(this.halvaMonthly)}/мес. × ${this.cart.months} мес. (цены без скидки)` : '',
         this.cart.attached && this.cart.note ? this.cart.note : '',
         this.cart.attached ? `Проект участка: ${this.cart.attached}` : '',
+        this.hasSecond ? 'В заказе есть некондиция: без гарантии, «Халва» и акции не действуют.' : '',
       ].filter(Boolean).join('\n');
     },
     validate() {
@@ -460,8 +464,15 @@ document.addEventListener('alpine:init', () => {
     cat: initialCat,
     color: '',
     thick: '',
+    init() {
+      // ссылка /catalog/?tab=nekondiciya открывает нужную вкладку
+      const tab = new URLSearchParams(location.search).get('tab');
+      if (tab === 'nekondiciya' && (this.$root as HTMLElement).querySelector('[data-group="nekondiciya"]')) this.cat = tab;
+    },
     setCat(c: string) { this.cat = c; this.thick = ''; },
     match(d: DOMStringMap) {
+      // некондиция видна только на своей вкладке, фильтры цвета и толщины на ней не действуют
+      if (this.cat === 'nekondiciya' || d.group === 'nekondiciya') return this.cat === d.group;
       if (this.cat !== 'all' && this.cat !== d.group) return false;
       if (this.color && d.color !== this.color) return false;
       if (this.thick && d.thick !== this.thick) return false;

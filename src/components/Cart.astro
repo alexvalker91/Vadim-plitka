@@ -1,9 +1,9 @@
 ---
 // Корзина и оформление заказа. Логика — src/scripts/app.ts → cartPage, хранилище — $store.cart.
 import Icon from './Icon.astro';
-import { clientProducts, clientTerms, orderPayments, delivery, company, phoneLink } from '../lib/data';
+import { products, seconds, clientProducts, clientTerms, orderPayments, delivery, company, phoneLink } from '../lib/data';
 const methods = delivery.methods.map(({ id, short, trucks }) => ({ id, short, trucks }));
-const init = `cartPage(${JSON.stringify(clientProducts())}, ${JSON.stringify(methods)}, ${JSON.stringify(clientTerms())}, ${JSON.stringify(orderPayments)})`;
+const init = `cartPage(${JSON.stringify(clientProducts([...products, ...seconds]))}, ${JSON.stringify(methods)}, ${JSON.stringify(clientTerms())}, ${JSON.stringify(orderPayments)})`;
 const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite text-sm text-white';
 const legend = 'flex items-center gap-2 text-lg font-bold';
 const radio = 'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3';
@@ -39,7 +39,7 @@ const radio = 'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3';
             <li class="grid grid-cols-[4rem_1fr] gap-3 rounded-xl border border-concrete-200 p-3 sm:grid-cols-[5rem_1fr_auto]">
               <img :src="l.p.image" alt="" width="80" height="80" class="size-16 rounded-lg object-cover sm:size-20" />
               <div class="min-w-0">
-                <a :href="`/product/${l.p.slug}/`" class="font-semibold hover:text-accent-600" x-text="l.p.name"></a>
+                <a :href="l.p.second ? '/catalog/?tab=nekondiciya' : `/product/${l.p.slug}/`" class="font-semibold hover:text-accent-600" x-text="l.p.name"></a>
                 <p class="text-sm text-concrete-600" x-text="`Цвет: ${l.p.color} · ${fmt(l.unit)} руб./${l.p.unit} с НДС`"></p>
                 <div class="mt-2 flex flex-wrap items-center gap-2">
                   <button type="button" class="grid size-10 place-items-center rounded-lg border border-concrete-200 text-xl hover:border-graphite" @click="cart.set(l.p.slug, (l.rows ?? l.q) - 1)" :disabled="(l.rows ?? l.q) <= 1" :class="(l.rows ?? l.q) <= 1 && 'opacity-40'" aria-label="Уменьшить">−</button>
@@ -148,6 +148,7 @@ const radio = 'flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3';
             </template>
           </div>
         </div>
+        <p x-show="hasSecond" class="mt-3 rounded-xl bg-sale/5 p-3 text-sm">В заказе есть некондиция: на неё не действуют гарантия и рассрочка «Халва».</p>
         <p class="mt-3 text-sm text-concrete-600">Оплачивать сейчас ничего не нужно: сначала менеджер подтвердит заказ.</p>
       </fieldset>
     </div>

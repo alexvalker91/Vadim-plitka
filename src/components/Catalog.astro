@@ -1,7 +1,8 @@
 ---
 import ProductCard from './ProductCard.astro';
+import SecondCard from './SecondCard.astro';
 import TermsChips from './TermsChips.astro';
-import { categoryById, type Product } from '../lib/data';
+import { categoryById, seconds, secondsInfo, type Product } from '../lib/data';
 interface Props { items: Product[]; tabs?: boolean; initial?: string }
 const { items, tabs = true, initial = 'all' } = Astro.props;
 const groupOf = (p: Product) => (categoryById(p.category).type === 'curb' ? 'bordyury' : p.category);
@@ -11,6 +12,9 @@ const tabList = [
   { id: 'kirpichik', label: 'Кирпичик' },
   { id: 'bordyury', label: 'Бордюры' },
 ].filter((t) => t.id === 'all' || items.some((p) => groupOf(p) === t.id));
+// Вкладка некондиции есть только там, где есть сами вкладки; в «Все» эти товары не попадают
+const secondList = tabs ? seconds : [];
+if (secondList.length) tabList.push({ id: 'nekondiciya', label: secondsInfo.tab });
 const colors = [...new Map(items.map((p) => [p.color, p.colorHex])).entries()];
 const thicknesses = [...new Set(items.map((p) => p.thickness).filter(Boolean))].sort();
 ---
@@ -23,7 +27,7 @@ const thicknesses = [...new Set(items.map((p) => p.thickness).filter(Boolean))].
         ))}
       </div>
     )}
-    <div class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+    <div class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" x-show="cat !== 'nekondiciya'">
       <span class="shrink-0 text-sm font-semibold text-concrete-600">Цвет:</span>
       <button type="button" class="chip" :class="!color && 'chip-active'" @click="color = ''">Любой</button>
       {colors.map(([c, hex]) => (
@@ -42,10 +46,18 @@ const thicknesses = [...new Set(items.map((p) => p.thickness).filter(Boolean))].
     </div>
   </div>
   <TermsChips class="mt-4" />
+  {secondList.length > 0 && (
+    <p x-show="cat === 'nekondiciya'" x-cloak class="mt-4 rounded-2xl border border-sale/30 bg-sale/5 p-4 text-[15px]">{secondsInfo.text}</p>
+  )}
   <div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {items.map((p, i) => (
       <div data-group={groupOf(p)} data-color={p.color} data-thick={p.thickness ? String(p.thickness) : ''} x-show="match($el.dataset)" class="flex">
         <div class="flex w-full flex-col [&>article]:flex-1"><ProductCard p={p} priority={i < 2} /></div>
+      </div>
+    ))}
+    {secondList.map((p) => (
+      <div data-group="nekondiciya" data-color={p.color} data-thick="" x-show="match($el.dataset)" x-cloak class="flex">
+        <div class="flex w-full flex-col [&>article]:flex-1"><SecondCard p={p} /></div>
       </div>
     ))}
   </div>

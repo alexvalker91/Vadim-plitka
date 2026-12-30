@@ -12,6 +12,8 @@ export const paths = (root = ROOT) => ({
 
 export const SHEET = 'Товары';
 export const STATUS = { on: 'в продаже', off: 'удалить' };
+/** Некондиция хранится отдельно от обычных товаров (products.json → seconds) и видна только на своей вкладке каталога */
+export const GRADE = { regular: 'обычный', second: 'некондиция' };
 
 /** key — внутреннее имя, title — заголовок в Excel (по нему ищется колонка). */
 export const COLUMNS = [
@@ -33,6 +35,7 @@ export const COLUMNS = [
   { key: 'photos', title: 'Фото (имена файлов)', width: 34 },
   { key: 'description', title: 'Описание', width: 70 },
   { key: 'specs', title: 'Характеристики', width: 50 },
+  { key: 'grade', title: 'Сорт', width: 14, optional: true },
 ];
 
 const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'j', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };

@@ -13,6 +13,8 @@ export type Product = {
   sqmPerRow?: number; rowsPerPallet?: number; pcsPerPallet?: number;
   weightPerSqm?: number; weightPerM?: number;
   note?: string; specs: Spec[]; images: string[]; description: string[] | string;
+  /** некондиция: лежит в seconds, не участвует в калькуляторе, конструкторе и «ценах от» */
+  second?: boolean;
   source?: { match: string; url: string };
 };
 export type Category = {
@@ -33,6 +35,8 @@ export const company = {
   seo: { ...companyJson.seo, defaultDescription: withMinPrice(companyJson.seo.defaultDescription, products.filter((p) => p.unit === 'м²')) },
 };
 export const customColor = productsJson.customColor;
+export const seconds = (productsJson.seconds ?? []) as Product[];
+export const secondsInfo = productsJson.secondsInfo;
 export const reviews = reviewsJson.reviews;
 export const delivery = deliveryJson;
 export type GalleryItem = { id: string; src: string; width: number; height: number; alt: string; caption: string };
@@ -60,8 +64,9 @@ export const halvaExample = () => {
 export const isTile = (p: Product) => categoryById(p.category).type === 'tile';
 
 /** Данные для калькулятора и каталога на клиенте (без длинных описаний). */
-export const clientProducts = () =>
-  products.map((p) => ({
+export const clientProducts = (list: Product[] = products) =>
+  list.map((p) => ({
+    second: Boolean(p.second),
     slug: p.slug, category: p.category, model: p.model, name: p.name, color: p.color, colorSlug: p.colorSlug, colorHex: p.colorHex,
     thickness: p.thickness ?? null, unit: p.unit, price: p.price, oldPrice: p.oldPrice,
     sqmPerRow: p.sqmPerRow ?? null, rowsPerPallet: p.rowsPerPallet ?? null, pcsPerPallet: p.pcsPerPallet ?? null,
