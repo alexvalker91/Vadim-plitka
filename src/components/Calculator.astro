@@ -52,7 +52,7 @@ const step = 'grid size-7 shrink-0 place-items-center rounded-full bg-graphite t
           </div>
           <p class="mt-2 text-sm text-concrete-600">Цена: <b class="text-graphite" x-text="fmt(unit(tile)) + ' руб./м²'"></b> <span class="text-xs">с НДС</span> <s class="ml-1 text-concrete-400" x-show="pay === 'cash' && tile.oldPrice" x-text="tile.oldPrice && fmt(tile.oldPrice)"></s>
             <span x-show="pay === 'halva' && tile.oldPrice" x-cloak class="text-xs text-[#e30613]">(в рассрочку — без скидки)</span>
-            · ряд <span x-text="fmt(tile.sqmPerRow)"></span> м², <span x-text="tile.rowsPerPallet"></span> рядов на поддоне</p>
+            · ряд <span x-text="formatRow(tile.sqmPerRow)"></span> м², <span x-text="tile.rowsPerPallet"></span> рядов на поддоне</p>
         </fieldset>
 
         <!-- 2. Площадь -->

@@ -5,7 +5,7 @@
     "БОРТ: pcsPerPallet — штук на поддоне (1 шт = 1 пог. м). weightPerSqm / weightPerM — вес, кг (для тоннажа).",
     "images и description заполняет скрипт `npm run fetch-assets` (с grait-bet.by), можно править вручную."
   ],
-  "updatedAt": "2026-12-26",
+  "updatedAt": "2026-12-30",
   "customColor": {
     "title": "Изготовим любой цвет под заказ",
     "text": "Пигмент добавляется прямо в бетонный замес, поэтому цвет держится по всей толщине камня и не стирается. Подберём оттенок под фасад, кровлю или ландшафт — уточните сроки и минимальную партию у менеджера."
@@ -79,8 +79,8 @@
       "price": 25.8,
       "oldPrice": 29.9,
       "inStock": true,
-      "sqmPerRow": 0.86,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.785,
+      "rowsPerPallet": 13,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -140,8 +140,8 @@
       "price": 34.8,
       "oldPrice": 38.9,
       "inStock": true,
-      "sqmPerRow": 0.86,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.785,
+      "rowsPerPallet": 13,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -200,8 +200,8 @@
       "price": 34.8,
       "oldPrice": 38.9,
       "inStock": true,
-      "sqmPerRow": 0.86,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.785,
+      "rowsPerPallet": 13,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -259,8 +259,8 @@
       "price": 34.8,
       "oldPrice": 38.9,
       "inStock": true,
-      "sqmPerRow": 0.86,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.785,
+      "rowsPerPallet": 13,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -321,8 +321,8 @@
       "price": 39.6,
       "oldPrice": 44.6,
       "inStock": true,
-      "sqmPerRow": 0.86,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.785,
+      "rowsPerPallet": 13,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -396,8 +396,8 @@
       "price": 24.9,
       "oldPrice": 27.22,
       "inStock": true,
-      "sqmPerRow": 0.88,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.958,
+      "rowsPerPallet": 11,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -456,8 +456,8 @@
       "price": 33,
       "oldPrice": 38,
       "inStock": true,
-      "sqmPerRow": 0.88,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.958,
+      "rowsPerPallet": 11,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -515,8 +515,8 @@
       "price": 33,
       "oldPrice": 38,
       "inStock": true,
-      "sqmPerRow": 0.88,
-      "rowsPerPallet": 12,
+      "sqmPerRow": 0.958,
+      "rowsPerPallet": 11,
       "weightPerSqm": 135,
       "specs": [
         {
@@ -592,7 +592,7 @@
       "price": 29.4,
       "oldPrice": 32,
       "inStock": true,
-      "sqmPerRow": 0.88,
+      "sqmPerRow": 0.958,
       "rowsPerPallet": 9,
       "weightPerSqm": 180,
       "note": "под грузовой автотранспорт",
@@ -651,7 +651,7 @@
       "price": 38.4,
       "oldPrice": 42.4,
       "inStock": true,
-      "sqmPerRow": 0.88,
+      "sqmPerRow": 0.958,
       "rowsPerPallet": 9,
       "weightPerSqm": 180,
       "specs": [
@@ -708,7 +708,7 @@
       "price": 6.42,
       "oldPrice": 8.7,
       "inStock": true,
-      "pcsPerPallet": 50,
+      "pcsPerPallet": 40,
       "weightPerM": 36,
       "specs": [
         {
@@ -762,7 +762,7 @@
       "price": 9,
       "oldPrice": 14,
       "inStock": true,
-      "pcsPerPallet": 50,
+      "pcsPerPallet": 40,
       "weightPerM": 36,
       "specs": [
         {
@@ -810,7 +810,7 @@
       "price": 16.56,
       "oldPrice": 19.56,
       "inStock": true,
-      "pcsPerPallet": 18,
+      "pcsPerPallet": 10,
       "weightPerM": 98,
       "specs": [
         {
@@ -854,7 +854,7 @@
       "price": 21.96,
       "oldPrice": 25.96,
       "inStock": true,
-      "pcsPerPallet": 18,
+      "pcsPerPallet": 10,
       "weightPerM": 98,
       "specs": [
         {

@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { formatRow } from '../lib/format';
 
 type ClientProduct = {
   slug: string; category: string; model: string; name: string; color: string; colorHex: string;
@@ -15,7 +16,8 @@ const plural = (n: number, one: string, few: string, many: string) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
 };
-const r2 = (n: number) => Math.round(n * 100) / 100;
+// +1e-6: 67 × 0,785 должно давать 52,60, а не 52,59 из-за двоичной дроби
+const r2 = (n: number) => Math.round(n * 100 + 1e-6) / 100;
 
 const fmt = (n: number, d = 2) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/\u00a0/g, ' ');
@@ -27,7 +29,7 @@ const unitPrice = (p: ClientProduct, halva: boolean) => (halva && p.oldPrice ? p
 /** n — ряды для плитки, штуки для борта */
 function makeLine(p: ClientProduct, n: number, halva: boolean): Line {
   const tile = p.type === 'tile';
-  const q = tile ? +(n * (p.sqmPerRow || 0)).toFixed(2) : n;
+  const q = tile ? r2(n * (p.sqmPerRow || 0)) : n;
   const unit = unitPrice(p, halva);
   const perPallet = tile ? p.rowsPerPallet : p.pcsPerPallet;
   return {
@@ -243,7 +245,7 @@ document.addEventListener('alpine:init', () => {
         const per = this.tile?.sqmPerRow;
         return per && this.targetSqm ? Math.ceil(this.targetSqm / per - 1e-9) : 0;
       },
-      get shippedSqm() { return this.tile?.sqmPerRow ? +(this.rows * this.tile.sqmPerRow).toFixed(2) : 0; },
+      get shippedSqm() { return this.tile?.sqmPerRow ? r2(this.rows * this.tile.sqmPerRow) : 0; },
       get rowsHint() {
         if (!this.rows) return '';
         return `Округлено до ${this.rows} ${plural(this.rows, 'полного ряда', 'полных рядов', 'полных рядов')} (отгрузка кратно ряду): ${fmt(this.shippedSqm)} м²`;
@@ -290,7 +292,7 @@ document.addEventListener('alpine:init', () => {
         else if (cart.payment === 'halva') cart.payment = 'epos';
         this.addedKey = this.linesKey;
       },
-      fmt, money, pl: plural,
+      fmt, money, pl: plural, formatRow,
       get summary() {
         const rows = this.lines.map(lineText);
         return [
@@ -355,7 +357,7 @@ document.addEventListener('alpine:init', () => {
     get hint() {
       if (!this.n) return 'Укажите количество';
       return p.sqmPerRow
-        ? `${this.n} ${plural(this.n, 'полный ряд', 'полных ряда', 'полных рядов')} = ${fmt(+(this.n * p.sqmPerRow).toFixed(2))} м²`
+        ? `${this.n} ${plural(this.n, 'полный ряд', 'полных ряда', 'полных рядов')} = ${fmt(r2(this.n * p.sqmPerRow))} м²`
         : `${this.n} шт. (пог. м)`;
     },
     init() { this.$watch('value', () => { this.added = false; }); },

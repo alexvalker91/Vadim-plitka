@@ -10,7 +10,8 @@ export type Line = {
   n: number; q: number; price: number; sum: number; pallets: number; kg: number;
 };
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+// +1e-6: 67 × 0,785 должно давать 52,60, а не 52,59 из-за двоичной дроби
+const r2 = (n: number) => Math.round(n * 100 + 1e-6) / 100;
 
 function line(type: 'tile' | 'curb', ref: PlannerProduct, color: string, custom: boolean, share: number, n: number, q: number, perPallet: number | null): Line {
   const price = custom ? 0 : ref.price;
@@ -28,7 +29,7 @@ export function estimate(area: number, curbLength: number, mix: Mix[], curb: Pla
     const p = product ?? ref;
     const part = (need * share) / 100;
     const rows = p.sqmPerRow && part ? Math.ceil(part / p.sqmPerRow - 1e-9) : 0;
-    if (rows) lines.push(line('tile', p, color, !product, share, rows, +(rows * p.sqmPerRow!).toFixed(2), p.rowsPerPallet));
+    if (rows) lines.push(line('tile', p, color, !product, share, rows, r2(rows * p.sqmPerRow!), p.rowsPerPallet));
   }
   const pcs = Math.ceil(curbLength - 1e-9);
   if (curb && pcs > 0) lines.push(line('curb', curb, curb.color, false, 100, pcs, pcs, curb.pcsPerPallet));

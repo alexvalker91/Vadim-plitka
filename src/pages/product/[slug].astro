@@ -5,7 +5,7 @@ import Picture from '../../components/Picture.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import CustomColor from '../../components/CustomColor.astro';
 import { products, categoryById, siblings, descriptionParas, company, phoneLink, absUrl, perPallet as perPalletOf, isTile, type Product } from '../../lib/data';
-import { formatNumber, discountPercent } from '../../lib/format';
+import { formatNumber, formatRow, discountPercent } from '../../lib/format';
 
 export function getStaticPaths() {
   return products.map((p) => ({ params: { slug: p.slug }, props: { p } }));
@@ -135,7 +135,7 @@ const schema = {
       </div>
 
       <dl class="mt-6 grid grid-cols-2 gap-3 text-sm">
-        {perPallet && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">На поддоне {company.palletSize}*</dt><dd class="mt-1 text-lg font-bold">{tile ? `${formatNumber(perPallet)} м²` : `${perPallet} шт.`}</dd>{tile && <dd class="text-xs text-concrete-600">{p.rowsPerPallet} рядов × {formatNumber(p.sqmPerRow!)} м²</dd>}</div>}
+        {perPallet && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">На поддоне {company.palletSize}*</dt><dd class="mt-1 text-lg font-bold">{tile ? `${formatNumber(perPallet)} м²` : `${perPallet} шт.`}</dd>{tile && <dd class="text-xs text-concrete-600">{p.rowsPerPallet} рядов × {formatRow(p.sqmPerRow!)} м²</dd>}</div>}
         {weight && <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Вес*</dt><dd class="mt-1 text-lg font-bold">≈ {weight} кг/{p.unit}</dd></div>}
         <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Гарантия</dt><dd class="mt-1 text-lg font-bold">{company.warrantyMonths} месяцев</dd></div>
         <div class="rounded-xl bg-white p-3"><dt class="text-concrete-600">Производство</dt><dd class="mt-1 text-lg font-bold">12 км от МКАД</dd></div>

@@ -2,6 +2,10 @@
 export const formatNumber = (n: number, digits = 2) =>
   n.toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace(/\u00a0/g, ' ');
 
+/** Площадь ряда: 0.86 -> "0,86", 0.785 -> "0,785" */
+export const formatRow = (n: number) =>
+  n.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
 /** 25.8 -> "25,80 руб." */
 export const formatPrice = (n: number) => `${formatNumber(n)} руб.`;
 
