@@ -19,6 +19,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "alpinejs": "^3.17.6",
     "astro": "^5.18.2",
+    "clipper-lib": "^6.4.2",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "three": "^0.188.0"

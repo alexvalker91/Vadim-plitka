@@ -1,7 +1,7 @@
 // Конструктор участка (/ukladka/konstruktor/): Alpine-компонент `planner`. Подключается только на этой странице.
 import Alpine from 'alpinejs';
 import { formatNumber, pluralize } from '../../lib/format';
-import { region, type Region } from './geometry';
+import { contains, region, type Region } from './geometry';
 import * as M from './model';
 import { estimate, type Line, type PlannerProduct } from './estimate';
 import { patternsFor, pavingRelief, pavingSurface, swatch, type Pattern } from './textures';
@@ -13,6 +13,7 @@ type Point = { x: number; y: number };
 type Gesture =
   | { type: 'move'; id: number; dx: number; dy: number }
   | { type: 'resize'; id: number; handle: string; from: M.Item }
+  | { type: 'rotate'; id: number; from: M.Item; grab: number }
   | { type: 'pan'; start: Point; panX: number; panY: number; moved: boolean }
   | { type: 'pinch'; dist: number; mid: Point };
 
@@ -215,25 +216,16 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       const same = this.items.filter((i: M.Item) => i.kind === item.kind);
       return M.KIND_NAMES[item.kind] + (same.length > 1 ? ` ${same.findIndex((i: M.Item) => i.id === item.id) + 1}` : '');
     },
-    add(this: any, preset: M.Kind | 'lshape' | 'turn') {
-      const parts: [M.Kind, number, number, number, number][] =
-        preset === 'lshape' ? [['area', 0, 0, 5, 2.4], ['area', 0, 2.4, 2.4, 2.6]]
-        : preset === 'turn' ? [['path', 0, 0, 1.2, 4], ['path', 1.2, 2.8, 3.2, 1.2]]
-        : [[preset, 0, 0, ...M.DEFAULT_SIZE[preset]]];
-      if (this.items.length + parts.length > M.MAX_ITEMS) return this.notify('Слишком много объектов на участке');
+    add(this: any, kind: M.Kind) {
+      if (this.items.length >= M.MAX_ITEMS) return this.notify('Слишком много объектов на участке');
       // в середину видимой части плана, со сдвигом, чтобы новые не ложились друг на друга
       const mid = this.view === '2d' ? this.world({ x: stage.clientWidth / 2, y: stage.clientHeight / 2 }) : { x: this.field.w / 2, y: this.field.h / 2 };
       const step = (this.items.length % 5) * 0.4;
-      const w = Math.max(...parts.map((p) => p[1] + p[3])), h = Math.max(...parts.map((p) => p[2] + p[4]));
-      const x0 = M.round(M.clamp(mid.x - w / 2 + step, 0, this.field.w - w)), y0 = M.round(M.clamp(mid.y - h / 2 + step, 0, this.field.h - h));
-      let id = Math.max(0, ...this.items.map((i: M.Item) => i.id));
-      const made = parts.map(([kind, x, y, iw, ih]) => {
-        const item: M.Item = { id: ++id, kind, x: x0 + x, y: y0 + y, w: iw, h: ih };
-        M.fit(item, this.field);
-        return item;
-      });
-      this.items.push(...made);
-      this.selected = made[0].id;
+      const [w, h] = M.DEFAULT_SIZE[kind];
+      const item: M.Item = { id: Math.max(0, ...this.items.map((i: M.Item) => i.id)) + 1, kind, x: mid.x - w / 2 + step, y: mid.y - h / 2 + step, w, h };
+      M.fit(item, this.field);
+      this.items.push(item);
+      this.selected = item.id;
       this.commit();
     },
     remove(this: any) {
@@ -249,14 +241,27 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       this.selected = copy.id;
       this.commit();
     },
+    /** Кнопка «Повернуть»: ещё на 90° */
     rotate(this: any) {
       const item = this.sel;
       if (!item) return;
+      if (item.angle) {
+        item.angle += 90;
+        M.fit(item, this.field);
+        return this.commit();
+      }
       const cx = item.x + item.w / 2, cy = item.y + item.h / 2;
       [item.w, item.h] = [item.h, item.w];
       item.x = cx - item.w / 2; item.y = cy - item.h / 2;
       M.fit(item, this.field);
       this.commit();
+    },
+    get canTurn(): boolean { const s = (this as any).sel; return Boolean(s) && M.isRotatable(s); },
+    setAngle(this: any, value: string) {
+      const item = this.sel, v = parseFloat(value.replace(',', '.'));
+      if (!item || !M.isRotatable(item) || !isFinite(v)) return;
+      item.angle = v;
+      M.fit(item, this.field);
     },
     setSel(this: any, key: 'x' | 'y' | 'w' | 'h', value: string) {
       const item = this.sel, v = parseFloat(value.replace(',', '.'));
@@ -316,7 +321,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     },
     itemAt(this: any, p: Point): M.Item | undefined {
       return [...this.items].sort((a: M.Item, b: M.Item) => M.layer(a) - M.layer(b)).reverse()
-        .find((i: M.Item) => p.x >= i.x && p.x <= i.x + i.w && p.y >= i.y && p.y <= i.y + i.h);
+        .find((i: M.Item) => contains(i, p.x, p.y));
     },
     down(this: any, e: PointerEvent) {
       if (e.button > 0 || pointers.size >= 2) return;
@@ -331,7 +336,14 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
         return;
       }
       const handle = this.handleAt(p, e.pointerType === 'touch');
-      if (handle) { gesture = { type: 'resize', id: this.selected, handle: handle.id, from: { ...this.sel } }; return; }
+      if (handle) {
+        const from = { ...this.sel }, w = this.world(p);
+        // угол, под которым взялись за ручку: дальше поворачиваем на разницу
+        gesture = handle.id === 'rot'
+          ? { type: 'rotate', id: this.selected, from, grab: Math.atan2(w.y - (from.y + from.h / 2), w.x - (from.x + from.w / 2)) }
+          : { type: 'resize', id: this.selected, handle: handle.id, from };
+        return;
+      }
       const w = this.world(p), item = this.itemAt(w);
       if (item) {
         this.selected = item.id;
@@ -343,7 +355,9 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       if (!pointers.has(e.pointerId)) {
         if (e.pointerType === 'mouse') {
           const h = this.handleAt(p, false);
-          board.style.cursor = h ? `${({ n: 'ns', s: 'ns', e: 'ew', w: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' } as Record<string, string>)[h.id]}-resize` : this.itemAt(this.world(p)) ? 'move' : 'grab';
+          board.style.cursor = h
+            ? h.id === 'rot' ? 'grab' : this.sel.angle ? 'crosshair' : `${({ n: 'ns', s: 'ns', e: 'ew', w: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' } as Record<string, string>)[h.id]}-resize`
+            : this.itemAt(this.world(p)) ? 'move' : 'grab';
         }
         return;
       }
@@ -365,20 +379,22 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
         const item = this.items.find((i: M.Item) => i.id === g.id);
         if (!item) return;
         const w = this.world(p);
-        g.type === 'move' ? this.dragTo(item, w.x - g.dx, w.y - g.dy) : this.resize(item, g.from, g.handle, w);
+        if (g.type === 'move') this.dragTo(item, w.x - g.dx, w.y - g.dy);
+        else if (g.type === 'rotate') this.turnTo(item, g.from, g.grab, w);
+        else this.resize(item, g.from, g.handle, w);
       }
       this.request();
     },
     up(this: any, e: PointerEvent) {
       if (!pointers.delete(e.pointerId)) return;
       if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') this.selected = 0;
-      if (gesture?.type === 'move' || gesture?.type === 'resize') this.commit();
+      if (gesture?.type === 'move' || gesture?.type === 'resize' || gesture?.type === 'rotate') this.commit();
       gesture = null;
       this.request();
     },
     dragTo(this: any, item: M.Item, x: number, y: number) {
       x = M.round(x); y = M.round(y);
-      if (!M.isPlant(item)) {
+      if (!M.isPlant(item) && !item.angle) {
         const e = M.edgesOf(this.items, this.field, item.id);
         x += M.magnet([x, x + item.w], e.x);
         y += M.magnet([y, y + item.h], e.y);
@@ -386,7 +402,17 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       item.x = x; item.y = y;
       M.fit(item, this.field);
     },
+    /** Поворот за круглую ручку: свободно, с лёгким прилипанием к 0, 45 и 90° */
+    turnTo(this: any, item: M.Item, from: M.Item, grab: number, p: Point) {
+      let angle = (from.angle ?? 0) + ((Math.atan2(p.y - (from.y + from.h / 2), p.x - (from.x + from.w / 2)) - grab) * 180) / Math.PI;
+      const near = Math.round(angle / 45) * 45;
+      angle = Math.abs(angle - near) <= 4 ? near : Math.round(angle);
+      // каждый раз от исходного: fit меняет стороны местами на 90°
+      Object.assign(item, { x: from.x, y: from.y, w: from.w, h: from.h, angle });
+      M.fit(item, this.field);
+    },
     resize(this: any, item: M.Item, from: M.Item, handle: string, p: Point) {
+      if (from.angle) return this.resizeTurned(item, from, handle, p);
       const edges = M.edgesOf(this.items, this.field, item.id);
       const snap = (v: number, t: number[]) => { const r = M.round(v); return M.isPlant(item) ? r : r + M.magnet([r], t); };
       let l = from.x, t = from.y, r = from.x + from.w, b = from.y + from.h;
@@ -400,6 +426,20 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
         if (handle.includes('n')) t = b - size; else b = t + size;
       }
       Object.assign(item, { x: l, y: t, w: r - l, h: b - t });
+      M.fit(item, this.field);
+    },
+    /** Растягивание повёрнутого: тянем сторону вдоль самой фигуры, противоположная стоит на месте */
+    resizeTurned(this: any, item: M.Item, from: M.Item, handle: string, p: Point) {
+      const a = (from.angle! * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+      const cx = from.x + from.w / 2, cy = from.y + from.h / 2;
+      const u = (p.x - cx) * cos + (p.y - cy) * sin, v = -(p.x - cx) * sin + (p.y - cy) * cos;
+      let l = -from.w / 2, r = from.w / 2, t = -from.h / 2, b = from.h / 2;
+      if (handle.includes('w')) l = Math.min(M.round(u), r - M.SIZE_MIN);
+      if (handle.includes('e')) r = Math.max(M.round(u), l + M.SIZE_MIN);
+      if (handle.includes('n')) t = Math.min(M.round(v), b - M.SIZE_MIN);
+      if (handle.includes('s')) b = Math.max(M.round(v), t + M.SIZE_MIN);
+      const mu = (l + r) / 2, mv = (t + b) / 2, w = r - l, h = b - t;
+      Object.assign(item, { x: cx + mu * cos - mv * sin - w / 2, y: cy + mu * sin + mv * cos - h / 2, w, h, angle: from.angle });
       M.fit(item, this.field);
     },
     zoomAt(this: any, factor: number, p: Point) {
@@ -424,10 +464,10 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     /* ---------- отрисовка ---------- */
     get region(): Region {
       const self = this as any;
-      const pick = (f: (i: M.Item) => boolean) => self.items.filter(f).map((i: M.Item) => ({ x: i.x, y: i.y, w: i.w, h: i.h }));
-      const paving = pick(M.isPaving), buildings = pick(M.isBuilding), holes = pick(M.isHole);
-      const key = JSON.stringify([paving, buildings, holes]);
-      if (cache?.key !== key) cache = { key, value: region(paving, buildings, holes) };
+      const pick = (f: (i: M.Item) => boolean) => self.items.filter(f).map((i: M.Item) => ({ x: i.x, y: i.y, w: i.w, h: i.h, angle: i.angle }));
+      const paving = pick(M.isPaving), buildings = pick(M.isBuilding), holes = pick(M.isHole), field = { w: self.field.w, h: self.field.h };
+      const key = JSON.stringify([paving, buildings, holes, field]);
+      if (cache?.key !== key) cache = { key, value: region(paving, buildings, holes, field) };
       return cache!.value;
     },
     scene(this: any): Scene {
@@ -457,7 +497,7 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
       cam.scale = Math.min((w - 2 * pad) / this.field.w, (h - 2 * pad) / this.field.h) * zoom;
       cam.ox = w / 2 - (this.field.w / 2 + panX) * cam.scale;
       cam.oy = h / 2 - (this.field.h / 2 + panY) * cam.scale;
-      drawScene(ctx, cam, w, h, this.scene(), gesture?.type === 'move' || gesture?.type === 'resize');
+      drawScene(ctx, cam, w, h, this.scene(), gesture?.type === 'move' || gesture?.type === 'resize' || gesture?.type === 'rotate');
       if (this.sel) drawSelection(ctx, cam, this.sel, (n) => formatNumber(n, 1));
     },
     paint3d(this: any) {
@@ -487,10 +527,12 @@ function planner(products: PlannerProduct[], terms: { palletDeposit: number }, i
     },
 
     /* ---------- расчёт и корзина ---------- */
+    /** Наклонные участки режутся больше прямых: запас на подрезку 10 % вместо 5 % */
+    get reservePercent(): number { return (this as any).items.some((i: M.Item) => M.isPaving(i) && i.angle) ? 10 : 5; },
     get est() {
       const self = this as any;
       const mix = self.colors.map((k: string, i: number) => ({ product: stock(self.model, k), ref: self.ref, color: colorByKey(k).name, share: self.shares[i] }));
-      return estimate(self.region.area, self.region.edgeLength, mix, curbs.find((c) => c.slug === self.curb) ?? null, self.reserve, terms.palletDeposit);
+      return estimate(self.region.area, self.region.edgeLength, mix, curbs.find((c) => c.slug === self.curb) ?? null, self.reserve ? self.reservePercent : 0, terms.palletDeposit);
     },
     get addedKey(): string { return M.encode((this as any).project()); },
     get isAdded(): boolean { return (this as any).added !== '' && (this as any).added === (this as any).addedKey; },

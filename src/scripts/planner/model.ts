@@ -1,6 +1,7 @@
 // Модель проекта участка: объекты, значения по умолчанию, проверка, ссылка на проект. Единицы — метры.
 export type Kind = 'area' | 'path' | 'house' | 'garage' | 'tree' | 'bush' | 'car' | 'thuja' | 'flowers';
-export type Item = { id: number; kind: Kind; x: number; y: number; w: number; h: number };
+/** x,y,w,h — прямоугольник до поворота; angle — градусы вокруг его центра (нет поля = прямо) */
+export type Item = { id: number; kind: Kind; x: number; y: number; w: number; h: number; angle?: number };
 export type Project = {
   field: { w: number; h: number };
   items: Item[];
@@ -24,6 +25,8 @@ export const isBuilding = (i: Item) => i.kind === 'house' || i.kind === 'garage'
 export const isPlant = (i: Item) => i.kind === 'tree' || i.kind === 'bush' || i.kind === 'thuja';
 /** Клумба вырезает плитку под собой */
 export const isHole = (i: Item) => i.kind === 'flowers';
+/** Под любым углом можно поставить то, что лежит на земле: дорожки, площадки и клумбы */
+export const isRotatable = (i: Item) => isPaving(i) || isHole(i);
 /** Порядок наложения на плане: плитка снизу, растения сверху */
 export const layer = (i: Item) => (isPaving(i) ? 0 : isHole(i) ? 1 : i.kind === 'car' ? 2 : isBuilding(i) ? 3 : 4);
 
@@ -62,12 +65,37 @@ export function demo(): Project {
   };
 }
 
+/** Угол в пределах −90…90: прямоугольник, повёрнутый на 180°, совпадает сам с собой */
+export const normAngle = (a: number) => ((((a + 90) % 180) + 180) % 180) - 90;
+
 /** Держит объект в границах участка и допустимых размеров */
 export function fit(item: Item, field: Project['field']) {
+  if (item.angle !== undefined) {
+    let a = Math.round(normAngle(item.angle));
+    // ровно 90° — это тот же прямой прямоугольник, только со сменой сторон
+    if (Math.abs(a) === 90) {
+      const cx = item.x + item.w / 2, cy = item.y + item.h / 2;
+      [item.w, item.h] = [item.h, item.w];
+      item.x = cx - item.w / 2; item.y = cy - item.h / 2;
+      a = 0;
+    }
+    if (a && isRotatable(item)) item.angle = a; else delete item.angle;
+  }
   item.w = round(clamp(item.w, SIZE_MIN, field.w));
   item.h = round(clamp(item.h, SIZE_MIN, field.h));
-  item.x = round(clamp(item.x, 0, field.w - item.w));
-  item.y = round(clamp(item.y, 0, field.h - item.h));
+  if (!item.angle) {
+    item.x = round(clamp(item.x, 0, field.w - item.w));
+    item.y = round(clamp(item.y, 0, field.h - item.h));
+    return;
+  }
+  // повёрнутый: в границах участка должен остаться весь, вместе с углами
+  const rad = (item.angle * Math.PI) / 180, cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  const k = Math.min(1, field.w / (item.w * cos + item.h * sin), field.h / (item.w * sin + item.h * cos));
+  const cx0 = item.x + item.w / 2, cy0 = item.y + item.h / 2;
+  if (k < 1) { item.w = Math.floor(item.w * k * 10) / 10; item.h = Math.floor(item.h * k * 10) / 10; }
+  const bw = item.w * cos + item.h * sin, bh = item.w * sin + item.h * cos;
+  item.x = Math.round((clamp(cx0, bw / 2, field.w - bw / 2) - item.w / 2) * 100) / 100;
+  item.y = Math.round((clamp(cy0, bh / 2, field.h - bh / 2) - item.h / 2) * 100) / 100;
 }
 
 /** Примагничивание: на сколько сдвинуть значения values, чтобы одно из них совпало с ближайшим краем targets */
@@ -77,8 +105,8 @@ export function magnet(values: number[], targets: number[], dist = 0.18) {
   return best;
 }
 export const edgesOf = (items: Item[], field: Project['field'], skip: number) => ({
-  x: [0, field.w, ...items.filter((i) => i.id !== skip && !isPlant(i)).flatMap((i) => [i.x, i.x + i.w])],
-  y: [0, field.h, ...items.filter((i) => i.id !== skip && !isPlant(i)).flatMap((i) => [i.y, i.y + i.h])],
+  x: [0, field.w, ...items.filter((i) => i.id !== skip && !isPlant(i) && !i.angle).flatMap((i) => [i.x, i.x + i.w])],
+  y: [0, field.h, ...items.filter((i) => i.id !== skip && !isPlant(i) && !i.angle).flatMap((i) => [i.y, i.y + i.h])],
 });
 
 /** Разбор проекта из localStorage или ссылки: всё чужое и некорректное отбрасывается */
@@ -92,6 +120,7 @@ export function sanitize(raw: any): Project | null {
   for (const r of raw.items.slice(0, MAX_ITEMS)) {
     if (!KINDS.includes(r?.kind) || [r.x, r.y, r.w, r.h].some((v) => n(v) === null)) continue;
     const item: Item = { id: items.length + 1, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h };
+    if (n(r.angle)) item.angle = r.angle;
     fit(item, field);
     items.push(item);
   }
@@ -104,7 +133,7 @@ export function sanitize(raw: any): Project | null {
 
 /** Проект → строка для ссылки (base64url) и обратно */
 export function encode(p: Project): string {
-  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h]), p.fence ? 1 : 0, p.shares];
+  const data = [1, p.field.w, p.field.h, p.model, p.colors, p.pattern, p.curb, p.reserve ? 1 : 0, p.items.map((i) => [KINDS.indexOf(i.kind), i.x, i.y, i.w, i.h, ...(i.angle ? [i.angle] : [])]), p.fence ? 1 : 0, p.shares];
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -113,49 +142,53 @@ export function decode(text: string): Project | null {
     const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
     const [v, w, h, model, colors, pattern, curb, reserve, items, fence, shares] = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
     if (v !== 1) return null;
-    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, shares, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4] })) });
+    return sanitize({ field: { w, h }, model, colors, pattern, curb, reserve: reserve === 1, fence: fence !== 0, shares, items: items.map((i: number[]) => ({ kind: KINDS[i[0]], x: i[1], y: i[2], w: i[3], h: i[4], angle: i[5] })) });
   } catch {
     return null;
   }
 }
 
 export type Side = 'top' | 'bottom' | 'left' | 'right';
+/** Есть ли плитка в точке участка (см. region() в geometry.ts) */
+type Paved = (x: number, y: number) => boolean;
+
 /** С какой стороны к постройке подходит плитка — там ворота гаража и дверь дома. along — середина подхода (м от начала стены). */
-export function frontSide(b: Item, items: Item[]): { side: Side; along: number } {
-  let best = { side: 'bottom' as Side, along: b.w / 2, len: 0 };
-  const near = (a: number, c: number) => Math.abs(a - c) < 0.25;
-  for (const p of items.filter(isPaving)) {
-    const check = (side: Side, touches: boolean, from: number, to: number) => {
-      const len = to - from;
-      if (touches && len > best.len) best = { side, along: from + len / 2, len };
-    };
-    const x0 = Math.max(b.x, p.x) - b.x, x1 = Math.min(b.x + b.w, p.x + p.w) - b.x;
-    const y0 = Math.max(b.y, p.y) - b.y, y1 = Math.min(b.y + b.h, p.y + p.h) - b.y;
-    check('bottom', near(p.y, b.y + b.h) || (p.y < b.y + b.h && p.y + p.h > b.y + b.h), x0, x1);
-    check('top', near(p.y + p.h, b.y) || (p.y < b.y && p.y + p.h > b.y), x0, x1);
-    check('right', near(p.x, b.x + b.w) || (p.x < b.x + b.w && p.x + p.w > b.x + b.w), y0, y1);
-    check('left', near(p.x + p.w, b.x) || (p.x < b.x && p.x + p.w > b.x), y0, y1);
+export function frontSide(b: Item, paved: Paved): { side: Side; along: number } {
+  let best = { side: 'bottom' as Side, along: b.w / 2, hits: 0 };
+  const sides: [Side, number, (a: number) => [number, number]][] = [
+    ['bottom', b.w, (a) => [b.x + a, b.y + b.h + 0.15]],
+    ['top', b.w, (a) => [b.x + a, b.y - 0.15]],
+    ['right', b.h, (a) => [b.x + b.w + 0.15, b.y + a]],
+    ['left', b.h, (a) => [b.x - 0.15, b.y + a]],
+  ];
+  for (const [side, length, point] of sides) {
+    let hits = 0, sum = 0;
+    for (let a = 0.05; a < length; a += 0.1) if (paved(...point(a))) { hits++; sum += a; }
+    if (hits > best.hits) best = { side, along: sum / hits, hits };
   }
   return { side: best.side, along: best.along };
 }
 
 /** Участки забора вдоль сторон: там, где к краю участка выходит плитка, остаётся проём */
-export function fenceRuns(items: Item[], field: Project['field']) {
-  const sides: { side: Side; length: number; touches: (p: Item) => boolean; span: (p: Item) => [number, number] }[] = [
-    { side: 'top', length: field.w, touches: (p) => p.y < 0.05, span: (p) => [p.x, p.x + p.w] },
-    { side: 'bottom', length: field.w, touches: (p) => p.y + p.h > field.h - 0.05, span: (p) => [p.x, p.x + p.w] },
-    { side: 'left', length: field.h, touches: (p) => p.x < 0.05, span: (p) => [p.y, p.y + p.h] },
-    { side: 'right', length: field.h, touches: (p) => p.x + p.w > field.w - 0.05, span: (p) => [p.y, p.y + p.h] },
+export function fenceRuns(paved: Paved, field: Project['field']) {
+  const sides: { side: Side; length: number; point: (a: number) => [number, number] }[] = [
+    { side: 'top', length: field.w, point: (a) => [a, 0.04] },
+    { side: 'bottom', length: field.w, point: (a) => [a, field.h - 0.04] },
+    { side: 'left', length: field.h, point: (a) => [0.04, a] },
+    { side: 'right', length: field.h, point: (a) => [field.w - 0.04, a] },
   ];
-  return sides.map(({ side, length, touches, span }) => {
+  return sides.map(({ side, length, point }) => {
     const runs: [number, number][] = [];
-    let at = 0;
-    for (const [a, b] of items.filter((p) => isPaving(p) && touches(p)).map(span).sort((a, b) => a[0] - b[0])) {
-      if (a - at > 0.2) runs.push([at, a]);
-      at = Math.max(at, b);
+    const step = 0.05;
+    let from: number | null = null;
+    for (let i = 0; i * step < length - 1e-9; i++) {
+      const open = paved(...point(i * step + step / 2));
+      if (!open && from === null) from = i * step;
+      if (open && from !== null) { runs.push([from, i * step]); from = null; }
     }
-    if (length - at > 0.2) runs.push([at, length]);
-    return { side, length, runs };
+    if (from !== null) runs.push([from, length]);
+    // обрывки забора короче 20 см не ставим
+    return { side, length, runs: runs.filter(([a, b]) => b - a > 0.2).map(([a, b]) => [Math.round(a * 100) / 100, Math.round(b * 100) / 100] as [number, number]) };
   });
 }
 

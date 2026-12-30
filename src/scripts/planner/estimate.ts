@@ -21,10 +21,10 @@ function line(type: 'tile' | 'curb', ref: PlannerProduct, color: string, custom:
   };
 }
 
-/** area — м² мощения, curbLength — м бордюра. Площадь делится между цветами по их долям. */
-export function estimate(area: number, curbLength: number, mix: Mix[], curb: PlannerProduct | null, reserve: boolean, deposit: number) {
+/** area — м² мощения, curbLength — м бордюра, reserve — запас на подрезку в %. Площадь делится между цветами по их долям. */
+export function estimate(area: number, curbLength: number, mix: Mix[], curb: PlannerProduct | null, reserve: number, deposit: number) {
   const lines: Line[] = [];
-  const need = r2(area * (reserve ? 1.05 : 1));
+  const need = r2(area * (1 + reserve / 100));
   for (const { product, ref, color, share } of mix) {
     const p = product ?? ref;
     const part = (need * share) / 100;

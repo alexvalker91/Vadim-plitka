@@ -13,7 +13,7 @@ export type Shot = 'overview' | 'street' | 'top' | 'closeup';
 function openPaving(s: Scene) {
   const blockers = s.items.filter((i) => i.kind === 'car' || isBuilding(i) || isPlant(i) || isHole(i));
   const clear = (x: number, y: number) => Math.min(1.5, ...blockers.map((b) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h))));
-  const paved = (x: number, y: number) => s.region.cells.some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+  const paved = s.region.has;
   let best = { x: s.field.w / 2, y: s.field.h / 2, score: -1 };
   for (let x = 0.25; x < s.field.w; x += 0.5) for (let y = 0.25; y < s.field.h; y += 0.5) {
     if (!paved(x, y)) continue;
@@ -198,15 +198,24 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
     ground(new THREE.PlaneGeometry(field.w, field.h), field.w / grass.w, field.h / grass.h, 0xffffff, 0);
     ground(new THREE.CircleGeometry(300, 64), 600 / grass.w, 600 / grass.h, 0xdde3cc, -0.04);
 
-    // покрытие: одна сетка, цвет и рельеф из фактуры
+    // покрытие: одна сетка по всем многоугольникам, цвет и рельеф из фактуры
     const paving = s.pavingAt(256);
-    if (region.cells.length) {
+    if (region.polys.length) {
       const pos: number[] = [], uv: number[] = [], normal: number[] = [];
-      for (const c of region.cells) {
-        for (const [x, y] of [[c.x, c.y], [c.x, c.y + c.h], [c.x + c.w, c.y + c.h], [c.x, c.y], [c.x + c.w, c.y + c.h], [c.x + c.w, c.y]]) {
-          pos.push(X(x), 0.055, Z(y));
-          normal.push(0, 1, 0);
-          uv.push(x / paving.w, 1 - y / paving.h);
+      for (const { outer, holes } of region.polys) {
+        const toVectors = (ring: { x: number; y: number }[]) => ring.map((p) => new THREE.Vector2(p.x, p.y));
+        const contour = toVectors(outer), inner = holes.map(toVectors);
+        const faces = THREE.ShapeUtils.triangulateShape(contour, inner);
+        const points = [contour, ...inner].flat();
+        for (const face of faces) {
+          let [a, b, c] = face.map((i) => points[i]);
+          // лицевой стороной вверх
+          if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0) [b, c] = [c, b];
+          for (const p of [a, b, c]) {
+            pos.push(X(p.x), 0.055, Z(p.y));
+            normal.push(0, 1, 0);
+            uv.push(p.x / paving.w, 1 - p.y / paving.h);
+          }
         }
       }
       const geometry = new THREE.BufferGeometry();
@@ -221,36 +230,38 @@ export function create3d(host: HTMLElement, onUserMove: () => void) {
       content.add(m);
     }
 
-    // бордюры: камни по метру со скруглённой фаской
+    // бордюры: камни по метру со скруглённой фаской вдоль контура, на углах — «на ус»
     if (curb) {
       const T = curb.width, H = curb.height;
       const source = concreteSurface(curb.color);
       const map = texture(source.image);
       map.repeat.set(1, 1);
       const material = new THREE.MeshStandardMaterial({ map, roughness: 0.82 });
-      const stone = (w: number, d: number, x: number, z: number) => {
-        const m = new THREE.Mesh(new RoundedBoxGeometry(w, H, d, 2, 0.018), material);
-        m.position.set(x, H / 2, z);
-        m.castShadow = m.receiveShadow = true;
-        content.add(m);
-      };
-      for (const e of region.edges) {
-        const horizontal = e.ny !== 0;
-        const a = horizontal ? e.x1 : e.y1, b = horizontal ? e.x2 : e.y2;
-        for (let from = a; from < b - 0.001;) {
-          const to = Math.min(b, Math.floor(from + 0.001) + 1), len = to - from - 0.008, mid = (from + to) / 2;
-          if (len > 0.04) stone(horizontal ? len : T, horizontal ? T : len, X(horizontal ? mid : e.x1 + (e.nx * T) / 2), Z(horizontal ? e.y1 + (e.ny * T) / 2 : mid));
-          from = to;
-        }
-      }
-      // угловые камни на внешних углах
-      const paved = (x: number, y: number) => region.cells.some((c) => x > c.x && x < c.x + c.w && y > c.y && y < c.y + c.h);
-      for (const h of region.edges.filter((e) => e.ny)) for (const v of region.edges.filter((e) => e.nx)) {
-        for (const px of [h.x1, h.x2]) {
-          if (Math.abs(px - v.x1) > 0.001 || (Math.abs(h.y1 - v.y1) > 0.001 && Math.abs(h.y1 - v.y2) > 0.001)) continue;
-          const cx = px + (v.nx * T) / 2, cy = h.y1 + (h.ny * T) / 2;
-          if (!paved(cx, cy)) stone(T, T, X(cx), Z(cy));
-        }
+      for (const chain of region.chains) {
+        const closed = Math.hypot(chain[chain.length - 1].x2 - chain[0].x1, chain[chain.length - 1].y2 - chain[0].y1) < 0.002;
+        /** на сколько удлинить камень у стыка отрезков: внешний угол — удлинить, внутренний — укоротить */
+        const mitre = (p: typeof chain[number] | undefined, q: typeof chain[number] | undefined) => {
+          if (!p || !q) return 0;
+          const ax = p.x2 - p.x1, ay = p.y2 - p.y1, bx = q.x2 - q.x1, by = q.y2 - q.y1;
+          const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+          const outer = bx * p.nx + by * p.ny < 0 ? 1 : -1;
+          return outer * Math.min(1.5, Math.tan(turn / 2)) * T;
+        };
+        chain.forEach((e, i) => {
+          const dx = e.x2 - e.x1, dy = e.y2 - e.y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+          const before = mitre(i ? chain[i - 1] : closed ? chain[chain.length - 1] : undefined, e);
+          const after = mitre(e, i < chain.length - 1 ? chain[i + 1] : closed ? chain[0] : undefined);
+          for (let from = 0; from < len - 0.001; from += 1) {
+            const start = from === 0 ? -before : from, end = from + 1 >= len ? len + after : from + 1;
+            const size = end - start - 0.008, mid = (start + end) / 2;
+            if (size <= 0.04) continue;
+            const stone = new THREE.Mesh(new RoundedBoxGeometry(size, H, T, 2, Math.min(0.018, size / 3)), material);
+            stone.position.set(X(e.x1 + ux * mid + (e.nx * T) / 2), H / 2, Z(e.y1 + uy * mid + (e.ny * T) / 2));
+            stone.rotation.y = -Math.atan2(dy, dx);
+            stone.castShadow = stone.receiveShadow = true;
+            content.add(stone);
+          }
+        });
       }
     }
 

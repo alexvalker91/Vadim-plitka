@@ -379,3 +379,11 @@ export function fillSurface(ctx: CanvasRenderingContext2D, s: Surface, originX: 
   ctx.fillStyle = pattern;
   ctx.fill();
 }
+
+/** То же, но обводкой текущего пути (бордюры под любым углом) */
+export function strokeSurface(ctx: CanvasRenderingContext2D, s: Surface, originX: number, originY: number, scale: number) {
+  const pattern = ctx.createPattern(s.image, 'repeat')!;
+  pattern.setTransform(new DOMMatrix().translate(originX, originY).scale((scale * s.w) / s.image.width, (scale * s.h) / s.image.height));
+  ctx.strokeStyle = pattern;
+  ctx.stroke();
+}

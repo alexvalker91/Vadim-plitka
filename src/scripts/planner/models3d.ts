@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { fenceRuns, frontSide, isBuilding, isHole, isPaving, type Item, type Side } from './model';
+import { contains, corners } from './geometry';
 import { BLOOMS } from './sprites';
 import { asphaltSurface, concreteSurface, plasterSurface, random, roofSurface, soilSurface, stoneSurface, woodSurface, type Surface } from './textures';
 import type { Scene } from './view2d';
@@ -144,7 +145,7 @@ export function buildScene(kit: Kit, s: Scene) {
 
   function house(item: Item, items: Item[]) {
     const g = new THREE.Group(), H = 3.05, o = 0.55;
-    const { side, along } = frontSide(item, items);
+    const { side, along } = frontSide(item, region.has);
     contact(g, item.w * 1.45, item.h * 1.45);
     box(g, item.w, H, item.h, plaster(), 0, H / 2, 0);
     box(g, item.w + 0.14, 0.55, item.h + 0.14, stone(), 0, 0.275, 0);
@@ -215,7 +216,7 @@ export function buildScene(kit: Kit, s: Scene) {
 
   function garage(item: Item, items: Item[]) {
     const g = new THREE.Group(), H = 2.75, o = 0.35;
-    const { side } = frontSide(item, items);
+    const { side } = frontSide(item, region.has);
     const horizontal = side === 'bottom' || side === 'top';
     const w = horizontal ? item.w : item.h, d = horizontal ? item.h : item.w;
     contact(g, w * 1.45, d * 1.45);
@@ -403,7 +404,7 @@ export function buildScene(kit: Kit, s: Scene) {
 
   function fence() {
     const post = graphite(), slat = wood(), H = 1.25;
-    for (const { side, length, runs } of fenceRuns(items, field)) {
+    for (const { side, length, runs } of fenceRuns(region.has, field)) {
       const at = (a: number, y: number): V3 => side === 'top' ? [X(a), y, Z(0)] : side === 'bottom' ? [X(a), y, Z(field.h)] : side === 'left' ? [X(0), y, Z(a)] : [X(field.w), y, Z(a)];
       const horizontal = side === 'top' || side === 'bottom';
       for (const [a, b] of runs) {
@@ -424,9 +425,8 @@ export function buildScene(kit: Kit, s: Scene) {
     }
   }
 
-  const covered = (x: number, y: number, pad: number) =>
-    region.cells.some((c) => x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad)
-    || items.some((i) => (isBuilding(i) || isHole(i) || i.kind === 'car') && x > i.x - 0.05 && x < i.x + i.w + 0.05 && y > i.y - 0.05 && y < i.y + i.h + 0.05);
+  const covered = (x: number, y: number) =>
+    region.has(x, y) || items.some((i) => (isBuilding(i) || isHole(i) || i.kind === 'car') && contains(i, x, y));
 
   function grass() {
     const blades: number[] = [];
@@ -448,18 +448,23 @@ export function buildScene(kit: Kit, s: Scene) {
 
   /** Расстановка травинок. Долгая, поэтому пересчитывается только после перестановок на участке */
   function tufts() {
-    const taken: [number, number, number, number][] = [
-      ...region.cells.map((c) => [c.x - 0.17, c.y - 0.17, c.x + c.w + 0.17, c.y + c.h + 0.17] as [number, number, number, number]),
-      ...items.filter((i) => isBuilding(i) || isHole(i) || i.kind === 'car').map((i) => [i.x - 0.05, i.y - 0.05, i.x + i.w + 0.05, i.y + i.h + 0.05] as [number, number, number, number]),
-    ];
-    const key = JSON.stringify([field, taken, kit.lite]);
+    const blockers = items.filter((i) => isBuilding(i) || isHole(i) || i.kind === 'car').map(corners);
+    const key = JSON.stringify([field, region.polys, blockers, kit.lite]);
     if (tuftCache?.key === key) return tuftCache;
-    // занятые места — сеткой 0,1 м, чтобы не перебирать прямоугольники для каждой травинки
+    // занятые места рисуем на холсте 10 точек на метр: так любые углы проверяются одним чтением
     const cols = Math.ceil(field.w * 10) + 1, rows = Math.ceil(field.h * 10) + 1;
-    const busy = new Uint8Array(cols * rows);
-    for (const [x0, y0, x1, y1] of taken)
-      for (let j = Math.max(0, Math.round(y0 * 10)); j < Math.min(rows, Math.round(y1 * 10)); j++)
-        busy.fill(1, j * cols + Math.max(0, Math.round(x0 * 10)), j * cols + Math.max(0, Math.min(cols, Math.round(x1 * 10))));
+    const mask = document.createElement('canvas');
+    mask.width = cols; mask.height = rows;
+    const ctx = mask.getContext('2d', { willReadFrequently: true })!;
+    ctx.scale(10, 10);
+    ctx.lineJoin = 'round';
+    const trace = (ring: { x: number; y: number }[]) => { ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); };
+    ctx.beginPath();
+    for (const { outer, holes } of region.polys) for (const ring of [outer, ...holes]) trace(ring);
+    ctx.fill();
+    ctx.lineWidth = 0.34; ctx.stroke(); // отступ 17 см под бордюр
+    for (const ring of blockers) { ctx.beginPath(); trace(ring); ctx.fill(); ctx.lineWidth = 0.1; ctx.stroke(); }
+    const busy = ctx.getImageData(0, 0, cols, rows).data;
     const count = Math.round(Math.min(26000, field.w * field.h * 80) * (kit.lite ? 0.35 : 1));
     const step = Math.sqrt((field.w * field.h) / count), rand = random(41);
     const palette = [0x6fa23a, 0x83b446, 0x5d9032, 0x9ac653, 0x76a93f].map((c) => new THREE.Color(c));
@@ -467,7 +472,7 @@ export function buildScene(kit: Kit, s: Scene) {
     for (let x = step / 2; x < field.w; x += step) for (let y = step / 2; y < field.h; y += step) {
       const px = x + (rand() - 0.5) * step, py = y + (rand() - 0.5) * step;
       const size = 0.055 + rand() * 0.05;
-      if (busy[Math.floor(py * 10) * cols + Math.floor(px * 10)]) continue;
+      if (busy[(Math.floor(py * 10) * cols + Math.floor(px * 10)) * 4 + 3] > 100) continue;
       dummy.position.set(X(px), 0, Z(py));
       dummy.rotation.set(0, rand() * 6.3, 0);
       dummy.scale.set(size * 0.8, size, size * 0.8);
@@ -486,7 +491,7 @@ export function buildScene(kit: Kit, s: Scene) {
     for (const e of region.edges) {
       for (const k of [0.25, 0.75]) {
         const x = e.x1 + (e.x2 - e.x1) * k + e.nx * 0.28, y = e.y1 + (e.y2 - e.y1) * k + e.ny * 0.28;
-        if (x < 0.2 || y < 0.2 || x > field.w - 0.2 || y > field.h - 0.2 || placed.length >= 26 || covered(x, y, 0.05) || placed.some(([a, b]) => Math.hypot(a - x, b - y) < 2.6)) continue;
+        if (x < 0.2 || y < 0.2 || x > field.w - 0.2 || y > field.h - 0.2 || placed.length >= 26 || covered(x, y) || placed.some(([a, b]) => Math.hypot(a - x, b - y) < 2.6)) continue;
         placed.push([x, y]);
         box(root, 0.06, 0.46, 0.06, graphite(), X(x), 0.23, Z(y));
         box(root, 0.11, 0.1, 0.11, lamp(), X(x), 0.51, Z(y));
@@ -530,6 +535,7 @@ export function buildScene(kit: Kit, s: Scene) {
     if (!make || (isPaving(item))) continue;
     const g = make();
     g.position.set(X(item.x + item.w / 2), 0, Z(item.y + item.h / 2));
+    if (item.angle) g.rotation.y = (-item.angle * Math.PI) / 180;
     root.add(g);
   }
   if (s.fence) fence();
